@@ -209,7 +209,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     el.t2.style.transform = `translate(-50%,-50%) scale(${(0.8 + ss(0, 0.2, p) * 0.5).toFixed(3)})`;
     el.t3.style.opacity = String(win(p, 0.26, 0.52));
     el.n.textContent = String(beamsAt(p));
-    onRise("agents-beams", beamsAt(p), "ping");
+    onRise("agents-beams", beamsAt(p), "ping", 0.06);
     el.count.style.opacity = String(win(p, 0.26, 0.56));
     el.t4.style.opacity = String(ss(0.62, 0.68, p));
     progressBar(el.bar, p);

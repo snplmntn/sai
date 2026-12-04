@@ -93,7 +93,7 @@ export function ClickRipple() {
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      play("tick");
+      play("click");
       if (reduce.matches) return;
       if (!sized) {
         size();
