@@ -92,7 +92,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   palette: NIGHT,
   far: 800,
   pinned: true,
-  drag: "spring",
+  grab: (s) => [s.sat.s, ...s.minis.map((m) => m.s)],
   els: ELS,
   build(kit) {
     const { scene } = kit;
@@ -165,13 +165,13 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
       w.rotation.x = lr(1.4, 0.25, ss(0, 1, dep));
     });
     s.sat.cells.forEach(({ g, c }) => g.scale.setScalar(Math.max(0.001, ss((c / 8) * 0.8, (c / 8) * 0.8 + 0.2, dep))));
-    s.sat.s.position.set(SAT[0], SAT[1] + (reduced ? 0 : Math.sin(time * 1.2) * 0.12), SAT[2]);
+    s.sat.s.position.set(SAT[0], SAT[1] + (reduced ? 0 : Math.sin(time * 1.2) * 0.12), SAT[2]).add(f.grab[0].off);
     s.sat.s.rotation.set(Math.sin(time * 0.5) * 0.06, time * (reduced ? 0 : 0.12) + p * 2, Math.sin(time * 0.7) * 0.05);
     // camera from spherical coords around the shot's target
     const { cam } = s;
     tgt.set(...sh.tgt);
-    const az = sh.az + f.pointer.x * 0.25 - f.drag.x;
-    const el = clamp(sh.el - f.pointer.y * 0.12 + f.drag.y, -0.2, 1.52);
+    const az = sh.az + f.pointer.x * 0.25;
+    const el = clamp(sh.el - f.pointer.y * 0.12, -0.2, 1.52);
     cam.position.set(tgt.x + Math.sin(az) * Math.cos(el) * sh.d, tgt.y + Math.sin(el) * sh.d, tgt.z + Math.cos(az) * Math.cos(el) * sh.d);
     cam.lookAt(tgt);
     cam.fov = 35 + ss(0.22, 0.28, p) * (1 - ss(0.28, 0.36, p)) * 14;
@@ -199,7 +199,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
       s.rings[i].visible = cv > 0.01;
       const a = time * (0.12 + i * 0.04) + ph;
       const m = s.minis[i].s;
-      m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r).applyAxisAngle(X, tilt).add(EARTH);
+      m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r).applyAxisAngle(X, tilt).add(EARTH).add(f.grab[i + 1].off);
       m.scale.setScalar(3.2 * cv + 0.001);
       m.rotation.y = time * 0.4;
     });

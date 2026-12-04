@@ -276,20 +276,19 @@ export type Frame = {
   width: number;
   height: number;
   pointer: { x: number; y: number }; // -0.5..0.5 across the window
-  drag: { x: number; y: number }; // radians the visitor has dragged the scene (yaw, tilt); see Drag
+  grab: Grabbed[]; // one per object the scene's grab() lists, in the same order; see Grab
 };
 
-// Grab-and-spin. "spring": the drag eases back to the choreographed pose on release, settling
-// on the nearest full turn, so the scroll story is unchanged. "turntable": the spin stays where
-// it is left. Either way a flick carries momentum, and tilt always eases back to level.
-export type DragMode = "spring" | "turntable";
+// Where the visitor has pulled a grabbable object: a world-space offset the scene adds to the
+// object's choreographed position, and its velocity, for leaning into the motion.
+export type Grabbed = { off: THREE.Vector3; vel: THREE.Vector3; held: boolean };
 
 export type SceneDef<S, E extends string> = {
   palette: ByMode<Theme>;
   fov?: number;
   far: number;
   pinned: boolean;
-  drag?: DragMode;
+  grab?(s: S): THREE.Object3D[]; // objects the visitor can pick up and throw
   els: readonly E[]; // `data-el` names the overlay drives
   build(kit: Kit): S;
   frame(s: S, f: Frame): void;
@@ -323,45 +322,113 @@ function dispose(scene: THREE.Scene) {
 
 // Mounts a scene's canvas into `host` and drives it until the returned cleanup runs.
 // Without WebGL the canvas is skipped and only the HTML overlay runs.
-// ---------- drag ----------
+// ---------- grab ----------
 
-const TURN = Math.PI * 2;
-const TILT = 0.45; // radians of tilt allowed either way
+// Pick up an object and it follows the pointer on a plane facing the camera; let go and it
+// keeps the throw's speed, then a springy pull brings it home with a wobble. Only presses that
+// land on an object grab; anywhere else the page behaves as normal. On phones a touch that
+// starts on an object grabs it instead of scrolling; any other touch scrolls. Links, buttons and
+// fields keep their clicks, and a grab that moved swallows the click that follows, so a tap
+// (no movement) still clicks. The first grab marks <html data-dragged>, which hides the hints.
+const SPRING = 30; // stiffness of the pull home
+const DAMP = 5.2; // under-damped, so it overshoots once or twice
+const NO_GRAB: { state: Grabbed[]; step: (dt: number) => void; release: () => void } = {
+  state: [],
+  step: () => {},
+  release: () => {},
+};
 
-// Turns pointer drags on `stage` into a yaw/tilt angle with momentum. Phones spin on sideways
-// swipes only (touch-action: pan-y), so vertical swipes still scroll the page. Links, buttons
-// and fields keep their own clicks. A drag past a few pixels swallows the click that follows,
-// so letting go of a spin never fires a tap. The first drag marks <html data-dragged>, which
-// hides the "drag to spin" hints.
-function createDrag(mode: DragMode | undefined, stage: HTMLElement, reduced: boolean, wake: () => void) {
-  const angle = { x: 0, y: 0 };
-  if (!mode) return { angle, step: () => {}, release: () => {} };
-  const v = { x: 0, y: 0 };
-  let held: { id: number; x: number; y: number; t: number; moved: number } | null = null;
-  const perPx = () => TURN / Math.max(600, stage.clientWidth * 1.2); // a full turn ≈ a wide swipe
+function createGrab(
+  stage: HTMLElement,
+  canvas: HTMLCanvasElement,
+  cam: THREE.PerspectiveCamera,
+  targets: THREE.Object3D[],
+  reduced: boolean,
+  wake: () => void,
+) {
+  if (!targets.length) return NO_GRAB;
+  const state: Grabbed[] = targets.map(() => ({ off: new THREE.Vector3(), vel: new THREE.Vector3(), held: false }));
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const plane = new THREE.Plane();
+  const box = new THREE.Box3();
+  const sphere = new THREE.Sphere();
+  const at = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  let held: { i: number; id: number; from: THREE.Vector3; start: THREE.Vector3; t: number; moved: number; x: number; y: number } | null = null;
+  let hover: { x: number; y: number } | null = null;
 
-  stage.style.touchAction = "pan-y pinch-zoom";
-  stage.style.cursor = "grab";
+  const toNdc = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect();
+    return ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  };
+  const visible = (o: THREE.Object3D) => {
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+    return true;
+  };
+  // the object under (x, y): the nearest one whose on-screen bounding circle holds the point,
+  // shrunk a little so a press beside the car scrolls instead of grabbing
+  const pick = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect();
+    let best = -1;
+    let bestDist = Infinity;
+    targets.forEach((o, i) => {
+      if (!visible(o)) return;
+      box.setFromObject(o).getBoundingSphere(sphere);
+      if (sphere.radius < 0.05) return;
+      v.copy(sphere.center).project(cam);
+      if (v.z > 1) return;
+      const px = ((v.x + 1) / 2) * r.width + r.left;
+      const py = ((1 - v.y) / 2) * r.height + r.top;
+      const d = cam.position.distanceTo(sphere.center);
+      const rad = (sphere.radius / (d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))) * (r.height / 2) * 0.75;
+      if (Math.hypot(x - px, y - py) <= Math.max(rad, 28) && d < bestDist) {
+        best = i;
+        bestDist = d;
+      }
+    });
+    return best;
+  };
+  // the point on the grab plane under (x, y)
+  const onPlane = (x: number, y: number, out: THREE.Vector3) => {
+    ray.setFromCamera(toNdc(x, y), cam);
+    return ray.ray.intersectPlane(plane, out);
+  };
+
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || (e.target as Element).closest("a,button,input,textarea,select,label")) return;
-    held = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
-    v.x = v.y = 0;
-    if (e.pointerType === "mouse") e.preventDefault(); // no text selection while spinning
+    const i = pick(e.clientX, e.clientY);
+    if (i < 0) return;
+    targets[i].getWorldPosition(at);
+    plane.setFromNormalAndCoplanarPoint(cam.getWorldDirection(v).negate(), at);
+    const from = new THREE.Vector3();
+    if (!onPlane(e.clientX, e.clientY, from)) return;
+    held = { i, id: e.pointerId, from, start: state[i].off.clone(), t: performance.now(), moved: 0, x: e.clientX, y: e.clientY };
+    state[i].held = true;
+    state[i].vel.set(0, 0, 0);
+    if (e.pointerType === "mouse") e.preventDefault(); // no text selection while carrying
     stage.style.cursor = "grabbing";
     wake();
   };
+  // a touch that lands on an object must not scroll the page; decided at touchstart
+  const touchStart = (e: TouchEvent) => {
+    const t = e.touches[0];
+    if (e.touches.length === 1 && !(e.target as Element).closest("a,button") && pick(t.clientX, t.clientY) >= 0) e.preventDefault();
+  };
   const move = (e: PointerEvent) => {
-    if (!held || e.pointerId !== held.id) return;
+    if (!held) {
+      if (e.pointerType === "mouse") hover = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (e.pointerId !== held.id || !onPlane(e.clientX, e.clientY, at)) return;
+    const g = state[held.i];
     const now = performance.now();
-    const dt = Math.max(1, now - held.t) / 1000;
-    const dx = (e.clientX - held.x) * perPx();
-    const dy = (e.clientY - held.y) * perPx() * (e.pointerType === "touch" ? 0 : 1);
-    angle.x += dx;
-    angle.y = Math.max(-TILT, Math.min(TILT, angle.y + dy));
-    // velocity, smoothed over the last few moves, so a flick keeps spinning
-    v.x = v.x * 0.6 + (dx / dt) * 0.4;
-    v.y = v.y * 0.6 + (dy / dt) * 0.4;
-    held.moved += Math.abs(e.clientX - held.x) + (e.pointerType === "touch" ? 0 : Math.abs(e.clientY - held.y));
+    const dt = Math.max(8, now - held.t) / 1000;
+    v.copy(g.off);
+    g.off.copy(held.start).add(at).sub(held.from);
+    // velocity, smoothed over the last few moves, so the throw matches the flick
+    g.vel.multiplyScalar(0.5).addScaledVector(v.subVectors(g.off, v).divideScalar(dt), 0.5);
+    held.moved += Math.abs(e.clientX - held.x) + Math.abs(e.clientY - held.y);
     held.x = e.clientX;
     held.y = e.clientY;
     held.t = now;
@@ -370,49 +437,54 @@ function createDrag(mode: DragMode | undefined, stage: HTMLElement, reduced: boo
   };
   const up = (e: PointerEvent) => {
     if (!held || e.pointerId !== held.id) return;
+    const g = state[held.i];
     if (held.moved > 6) {
       const swallow = (c: Event) => c.stopPropagation();
       window.addEventListener("click", swallow, { capture: true, once: true });
       window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
     }
-    if (performance.now() - held.t > 80 || reduced) v.x = v.y = 0; // held still before letting go
+    if (performance.now() - held.t > 90) g.vel.set(0, 0, 0); // held still before letting go: no throw
+    g.held = false;
+    if (reduced) g.off.set(0, 0, 0); // no flight or wobble: straight home
     held = null;
-    if (reduced) {
-      // no momentum or easing: snap home (spring) or stay, and level the tilt
-      if (mode === "spring") angle.x = 0;
-      angle.y = 0;
-    }
-    stage.style.cursor = "grab";
+    stage.style.cursor = "";
     wake();
   };
   stage.addEventListener("pointerdown", down);
+  stage.addEventListener("touchstart", touchStart, { passive: false });
   window.addEventListener("pointermove", move, { passive: true });
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 
-  // momentum with friction, then (spring mode) a critically damped pull home
   const step = (dt: number) => {
-    if (held || dt <= 0) return;
-    const friction = Math.exp(-dt * 2.6);
-    v.x *= friction;
-    v.y *= friction;
-    angle.x += v.x * dt;
-    angle.y = Math.max(-TILT, Math.min(TILT, angle.y + v.y * dt));
-    const k = 1 - Math.exp(-dt * 4.5);
-    if (Math.abs(v.y) < 0.6) angle.y -= angle.y * k;
-    if (mode === "spring" && Math.abs(v.x) < 0.8) {
-      const home = Math.round(angle.x / TURN) * TURN;
-      angle.x += (home - angle.x) * k;
-      if (Math.abs(home - angle.x) < 1e-4) angle.x = 0;
+    if (hover && !held) {
+      stage.style.cursor = pick(hover.x, hover.y) >= 0 ? "grab" : "";
+      hover = null;
+    }
+    if (dt <= 0) return;
+    // the throw, then a damped spring home; substeps keep a hard flick stable
+    const n = Math.ceil(dt / 0.016);
+    const h = dt / n;
+    for (const g of state) {
+      if (g.held) continue;
+      for (let k = 0; k < n; k++) {
+        g.vel.addScaledVector(g.off, -SPRING * h).multiplyScalar(1 - DAMP * h);
+        g.off.addScaledVector(g.vel, h);
+      }
+      if (g.off.lengthSq() < 1e-6 && g.vel.lengthSq() < 1e-4) {
+        g.off.set(0, 0, 0);
+        g.vel.set(0, 0, 0);
+      }
     }
   };
   const release = () => {
     stage.removeEventListener("pointerdown", down);
+    stage.removeEventListener("touchstart", touchStart);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
   };
-  return { angle, step, release };
+  return { state, step, release };
 }
 
 // Render resolution adapts to the device. Every scene feeds its frame times in; when frames
@@ -463,8 +535,8 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     return clamp(-r.top / Math.max(1, r.height - innerHeight));
   };
   const draw = (dt: number) => {
-    spin.step(dt);
-    const f: Frame = { p: progress(), time, dt, reduced, narrow: width < 700, width, height, pointer, drag: spin.angle };
+    grab.step(dt);
+    const f: Frame = { p: progress(), time, dt, reduced, narrow: width < 700, width, height, pointer, grab: grab.state };
     if (gl) {
       def.frame(gl.state, f);
       gl.renderer.render(gl.kit.scene, gl.kit.cam);
@@ -532,10 +604,13 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     pointer.x = e.clientX / innerWidth - 0.5;
     pointer.y = e.clientY / innerHeight - 0.5;
   };
-  const spin = createDrag(def.drag, root, reduced, () => {
-    run();
-    if (reduced) still();
-  });
+  const grab =
+    gl && def.grab
+      ? createGrab(root, canvas, gl.kit.cam, def.grab(gl.state), reduced, () => {
+          run();
+          if (reduced) still();
+        })
+      : NO_GRAB;
   if (!reduced) addEventListener("pointermove", onPointer, { passive: true });
   else addEventListener("scroll", still, { passive: true });
   // recolour in place on a theme flip; the running loop shows it on its next frame
@@ -550,7 +625,7 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     ro.disconnect();
     io.disconnect();
     removeEventListener("pointermove", onPointer);
-    spin.release();
+    grab.release();
     removeEventListener("scroll", still);
     if (gl) {
       dispose(gl.kit.scene);

@@ -13,13 +13,13 @@ type State = { car: THREE.Group; rosso: Rosso; thrust: ReturnType<typeof createT
 let revAt = -Infinity;
 const HOP_MS = 650;
 
-// The hero's opening three-quarter view, idling in place (a bob, a slow yaw drift, hover dots),
-// on a showroom turntable: drag to spin and it stays where it's left; tap to rev the engine.
+// The hero's opening three-quarter view, idling in place (a bob, a slow yaw drift, hover dots).
+// Grab it and throw it around its box (it springs back); tap it to rev the engine.
 const SCENE: SceneDef<State, never> = {
   palette: PRINT,
   far: 100,
   pinned: false,
-  drag: "turntable",
+  grab: (s) => [s.car],
   els: [],
   build(kit) {
     const car = new THREE.Group();
@@ -30,17 +30,18 @@ const SCENE: SceneDef<State, never> = {
     kit.cam.lookAt(0, -0.1, 0);
     return { car, rosso, thrust: createThrust(kit) };
   },
-  frame({ car, rosso, thrust }, { time, dt, reduced, drag }) {
+  frame({ car, rosso, thrust }, { time, dt, reduced, grab }) {
     const h = (performance.now() - revAt) / HOP_MS;
     const hop = h >= 0 && h < 1 && !reduced ? Math.sin(h * Math.PI) * 0.35 * (1 - h * 0.5) : 0;
-    car.position.y = Math.sin(time * 2.1) * 0.09 + hop;
+    const pulled = grab[0];
+    car.position.set(0, Math.sin(time * 2.1) * 0.09 + hop, 0).add(pulled.off);
     car.rotation.set(
-      Math.sin(time * 1.3) * 0.03 + drag.y * 0.5 - hop * 0.25,
-      -0.5 + Math.sin(time * 0.23) * 0.22 + drag.x,
-      0.06 + Math.sin(time * 1.7) * 0.04,
+      Math.sin(time * 1.3) * 0.03 - hop * 0.25 + Math.max(-0.6, Math.min(0.6, pulled.vel.y * 0.05)),
+      -0.5 + Math.sin(time * 0.23) * 0.22,
+      0.06 + Math.sin(time * 1.7) * 0.04 - Math.max(-0.6, Math.min(0.6, pulled.vel.x * 0.06)),
     );
     car.updateMatrixWorld();
-    thrust.step(car, rosso.emit, dt, hop > 0 ? 0.6 : 0, !reduced);
+    thrust.step(car, rosso.emit, dt, hop > 0 ? 0.6 : Math.min(1, pulled.vel.length() / 10), !reduced);
   },
 };
 
@@ -60,7 +61,7 @@ export function RossoParked({ className }: { className?: string }) {
     >
       <div ref={host} aria-hidden="true" className="h-full w-full" />
       <p className="label-mono pointer-events-none absolute inset-x-0 bottom-1 text-center [[data-dragged]_&]:opacity-0 transition-opacity">
-        Drag to spin · tap to rev
+        Grab it · tap to rev
       </p>
     </div>
   );

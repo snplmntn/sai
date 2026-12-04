@@ -39,7 +39,7 @@ export default function RootLayout({
     // next-themes sets the class on <html> before hydration, so React must not compare it.
     <html lang="en" className={`${robotoFlex.variable} ${robotoMono.variable}`} suppressHydrationWarning>
       <body>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
           <Navbar />
           {children}
           <ClickRipple />

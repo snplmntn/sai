@@ -79,7 +79,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   palette: PRINT,
   far: 400,
   pinned: true,
-  drag: "spring",
+  grab: (s) => [s.car],
   els: ELS,
   build(kit) {
     const car = new THREE.Group();
@@ -119,13 +119,21 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     const cr = flying ? mix3([0, -0.2, -0.6], sh.rot, e) : sh.rot;
     const hover = f.reduced ? 0 : Math.sin(f.time * 2.1) * 0.09 * (1 - ss(0.1, 0.25, f.p));
     car.position.set(cp[0], cp[1] + hover, cp[2]);
-    car.rotation.set(cr[0] + Math.sin(f.time * 1.3) * 0.03 + f.drag.y * 0.6, cr[1] + f.drag.x, cr[2] + Math.sin(f.time * 1.7) * 0.04);
+    // the scroll's own motion drives warp and shake; a grab's pull is added after, so carrying
+    // the car around doesn't punch the camera
+    const pulled = f.grab[0];
+    car.rotation.set(
+      cr[0] + Math.sin(f.time * 1.3) * 0.03 + Math.max(-0.6, Math.min(0.6, pulled.vel.y * 0.05)),
+      cr[1],
+      cr[2] + Math.sin(f.time * 1.7) * 0.04 - Math.max(-0.6, Math.min(0.6, pulled.vel.x * 0.06)),
+    );
     cam.position.set(sh.cam[0] + f.pointer.x * 0.5, sh.cam[1] - f.pointer.y * 0.3, sh.cam[2]);
     s.look.set(...sh.look);
     cam.lookAt(s.look);
     // speed drives the warp lines, the FOV punch and the shake
     if (f.dt > 0) s.speed += (clamp(car.position.distanceTo(s.prev) / f.dt / 60) - s.speed) * 0.12;
     s.prev.copy(car.position);
+    car.position.add(pulled.off);
     const warp = f.reduced ? 0 : s.speed;
     cam.fov = 35 + warp * 16;
     cam.updateProjectionMatrix();
@@ -158,7 +166,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
       (t.m.material as THREE.MeshBasicMaterial).opacity = f.reduced ? 0 : clamp(0.15 + warp * 2);
     });
     s.thrust.step(car, s.rosso.emit, f.dt, warp, !f.reduced);
-    engine(s.speed);
+    engine(Math.max(s.speed, Math.min(1, pulled.vel.length() / 12)));
   },
   overlay(el, { p }) {
     el.t1.style.opacity = String(p < 0.02 ? 1 : 1 - ss(0.05, 0.12, p));
@@ -243,8 +251,8 @@ export function HeroRosso() {
               </div>
             ))}
           </div>
-          <div data-el="hint" className="absolute bottom-7 left-1/2 -translate-x-1/2 font-mono text-[12px] whitespace-nowrap text-mute">
-            scroll<span className="[[data-dragged]_&]:hidden"> · drag to spin</span>
+          <div data-el="hint" className="absolute bottom-7 left-1/2 max-[700px]:bottom-[88px] -translate-x-1/2 font-mono text-[12px] whitespace-nowrap text-mute">
+            scroll<span className="[[data-dragged]_&]:hidden"> · grab Rosso</span>
           </div>
         </div>
         {/* the cut into Agents; at night a lifted surface, so it still reads as a change of scene */}

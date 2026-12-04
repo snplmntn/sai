@@ -152,7 +152,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   palette: PRINT,
   far: 600,
   pinned: true,
-  drag: "spring",
+  grab: (s) => s.blocks,
   els: ELS,
   build(kit) {
     const { scene, part, solid } = kit;
@@ -197,8 +197,8 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     // camera first: the thrown block homes on the lens as it is this frame
     const sh = shot(f.narrow ? SHOTS_NARROW : SHOTS, p);
     tgt.set(...sh.tgt);
-    const az = sh.az + f.pointer.x * 0.3 - f.drag.x;
-    const el = clamp(sh.el - f.pointer.y * 0.12 + f.drag.y, -0.1, 1.4);
+    const az = sh.az + f.pointer.x * 0.3;
+    const el = clamp(sh.el - f.pointer.y * 0.12, -0.1, 1.4);
     cam.position.set(tgt.x + Math.sin(az) * Math.cos(el) * sh.d, tgt.y + Math.sin(el) * sh.d, tgt.z + Math.cos(az) * Math.cos(el) * sh.d);
     cam.lookAt(tgt);
     cam.fov = 35 + ss(RELEASE, HIT, p) * 22;
@@ -243,6 +243,10 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
         b.position.set(s.placePt.x - (p - (a + 0.75 * CL)) * 90, s.beltY + 0.3, s.placePt.z);
         b.rotation.set(0, 0, 0);
       }
+      const g = f.grab[i];
+      b.position.add(g.off);
+      b.rotation.x += g.off.y * 0.9;
+      b.rotation.z -= g.off.x * 0.9;
     });
     // throw block: held through the wind-up, released, then it tumbles into the lens and squares
     // up to it, so its face covers the whole frame by HIT
