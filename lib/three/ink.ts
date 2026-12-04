@@ -280,8 +280,9 @@ export type Frame = {
 };
 
 // Where the visitor has pulled a grabbable object: a world-space offset the scene adds to the
-// object's choreographed position, and its velocity, for leaning into the motion.
-export type Grabbed = { off: THREE.Vector3; vel: THREE.Vector3; held: boolean };
+// object's choreographed position; its velocity, for leaning into the motion; and `hold`, which
+// eases 0 → 1 while it is held, so the scene can settle its idle bob in the visitor's hand.
+export type Grabbed = { off: THREE.Vector3; vel: THREE.Vector3; held: boolean; hold: number };
 
 export type SceneDef<S, E extends string> = {
   palette: ByMode<Theme>;
@@ -331,10 +332,12 @@ function dispose(scene: THREE.Scene) {
 // fields keep their clicks, and a grab that moved swallows the click that follows, so a tap
 // (no movement) still clicks. The first grab marks <html data-dragged>, which hides the hints.
 const SPRING = 30; // stiffness of the pull home
-const DAMP = 5.2; // under-damped, so it overshoots once or twice
-const NO_GRAB: { state: Grabbed[]; step: (dt: number) => void; release: () => void } = {
+const DAMP = 8.5; // just under critical: a slow release settles without swinging past home
+const VEL_TAU = 0.08; // seconds of smoothing on the measured velocity
+const NO_GRAB: { state: Grabbed[]; step: (dt: number) => void; holding: () => boolean; release: () => void } = {
   state: [],
   step: () => {},
+  holding: () => false,
   release: () => {},
 };
 
@@ -347,7 +350,8 @@ function createGrab(
   wake: () => void,
 ) {
   if (!targets.length) return NO_GRAB;
-  const state: Grabbed[] = targets.map(() => ({ off: new THREE.Vector3(), vel: new THREE.Vector3(), held: false }));
+  const state: Grabbed[] = targets.map(() => ({ off: new THREE.Vector3(), vel: new THREE.Vector3(), held: false, hold: 0 }));
+  const last = targets.map(() => new THREE.Vector3()); // offset at the previous frame
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const plane = new THREE.Plane();
@@ -406,6 +410,7 @@ function createGrab(
     held = { i, id: e.pointerId, from, start: state[i].off.clone(), t: performance.now(), moved: 0, x: e.clientX, y: e.clientY };
     state[i].held = true;
     state[i].vel.set(0, 0, 0);
+    last[i].copy(state[i].off);
     if (e.pointerType === "mouse") e.preventDefault(); // no text selection while carrying
     stage.style.cursor = "grabbing";
     wake();
@@ -421,17 +426,11 @@ function createGrab(
       return;
     }
     if (e.pointerId !== held.id || !onPlane(e.clientX, e.clientY, at)) return;
-    const g = state[held.i];
-    const now = performance.now();
-    const dt = Math.max(8, now - held.t) / 1000;
-    v.copy(g.off);
-    g.off.copy(held.start).add(at).sub(held.from);
-    // velocity, smoothed over the last few moves, so the throw matches the flick
-    g.vel.multiplyScalar(0.5).addScaledVector(v.subVectors(g.off, v).divideScalar(dt), 0.5);
+    state[held.i].off.copy(held.start).add(at).sub(held.from);
+    held.t = performance.now();
     held.moved += Math.abs(e.clientX - held.x) + Math.abs(e.clientY - held.y);
     held.x = e.clientX;
     held.y = e.clientY;
-    held.t = now;
     if (held.moved > 6) document.documentElement.dataset.dragged = "1";
     wake();
   };
@@ -462,11 +461,19 @@ function createGrab(
       hover = null;
     }
     if (dt <= 0) return;
-    // the throw, then a damped spring home; substeps keep a hard flick stable
     const n = Math.ceil(dt / 0.016);
     const h = dt / n;
-    for (const g of state) {
-      if (g.held) continue;
+    state.forEach((g, i) => {
+      g.hold += ((g.held ? 1 : 0) - g.hold) * (1 - Math.exp(-dt * 7));
+      if (g.held) {
+        // velocity measured per frame and smoothed: steady on a slow drag, and it eases to zero
+        // when the visitor holds still, so the lean settles; it becomes the throw on release
+        v.subVectors(g.off, last[i]).divideScalar(dt);
+        g.vel.lerp(v, 1 - Math.exp(-dt / VEL_TAU));
+        last[i].copy(g.off);
+        return;
+      }
+      // the throw, then a damped spring home; substeps keep a hard flick stable
       for (let k = 0; k < n; k++) {
         g.vel.addScaledVector(g.off, -SPRING * h).multiplyScalar(1 - DAMP * h);
         g.off.addScaledVector(g.vel, h);
@@ -475,7 +482,7 @@ function createGrab(
         g.off.set(0, 0, 0);
         g.vel.set(0, 0, 0);
       }
-    }
+    });
   };
   const release = () => {
     stage.removeEventListener("pointerdown", down);
@@ -484,7 +491,7 @@ function createGrab(
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
   };
-  return { state, step, release };
+  return { state, step, holding: () => held !== null, release };
 }
 
 // Render resolution adapts to the device. Every scene feeds its frame times in; when frames
@@ -601,6 +608,7 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
   io.observe(root);
 
   const onPointer = (e: PointerEvent) => {
+    if (grab.holding()) return; // the camera holds still while the visitor carries something
     pointer.x = e.clientX / innerWidth - 0.5;
     pointer.y = e.clientY / innerHeight - 0.5;
   };

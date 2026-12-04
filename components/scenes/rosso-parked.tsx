@@ -34,11 +34,12 @@ const SCENE: SceneDef<State, never> = {
     const h = (performance.now() - revAt) / HOP_MS;
     const hop = h >= 0 && h < 1 && !reduced ? Math.sin(h * Math.PI) * 0.35 * (1 - h * 0.5) : 0;
     const pulled = grab[0];
-    car.position.set(0, Math.sin(time * 2.1) * 0.09 + hop, 0).add(pulled.off);
+    const idle = 1 - pulled.hold; // held, the bob and rock settle in the visitor's hand
+    car.position.set(0, Math.sin(time * 2.1) * 0.09 * idle + hop, 0).add(pulled.off);
     car.rotation.set(
-      Math.sin(time * 1.3) * 0.03 - hop * 0.25 + Math.max(-0.6, Math.min(0.6, pulled.vel.y * 0.05)),
+      Math.sin(time * 1.3) * 0.03 * idle - hop * 0.25 + Math.max(-0.2, Math.min(0.2, pulled.vel.y * 0.02)),
       -0.5 + Math.sin(time * 0.23) * 0.22,
-      0.06 + Math.sin(time * 1.7) * 0.04 - Math.max(-0.6, Math.min(0.6, pulled.vel.x * 0.06)),
+      0.06 + Math.sin(time * 1.7) * 0.04 * idle - Math.max(-0.2, Math.min(0.2, pulled.vel.x * 0.025)),
     );
     car.updateMatrixWorld();
     thrust.step(car, rosso.emit, dt, hop > 0 ? 0.6 : Math.min(1, pulled.vel.length() / 10), !reduced);

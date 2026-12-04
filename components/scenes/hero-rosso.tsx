@@ -117,15 +117,16 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     const flying = intro < 1 && f.p < 0.02;
     const cp = flying ? mix3(FLY_FROM, sh.car, e) : sh.car;
     const cr = flying ? mix3([0, -0.2, -0.6], sh.rot, e) : sh.rot;
-    const hover = f.reduced ? 0 : Math.sin(f.time * 2.1) * 0.09 * (1 - ss(0.1, 0.25, f.p));
-    car.position.set(cp[0], cp[1] + hover, cp[2]);
     // the scroll's own motion drives warp and shake; a grab's pull is added after, so carrying
-    // the car around doesn't punch the camera
+    // the car around doesn't punch the camera. Held, the idle bob and rock settle in the hand.
     const pulled = f.grab[0];
+    const idle = 1 - pulled.hold;
+    const hover = f.reduced ? 0 : Math.sin(f.time * 2.1) * 0.09 * (1 - ss(0.1, 0.25, f.p)) * idle;
+    car.position.set(cp[0], cp[1] + hover, cp[2]);
     car.rotation.set(
-      cr[0] + Math.sin(f.time * 1.3) * 0.03 + Math.max(-0.6, Math.min(0.6, pulled.vel.y * 0.05)),
+      cr[0] + Math.sin(f.time * 1.3) * 0.03 * idle + Math.max(-0.2, Math.min(0.2, pulled.vel.y * 0.02)),
       cr[1],
-      cr[2] + Math.sin(f.time * 1.7) * 0.04 - Math.max(-0.6, Math.min(0.6, pulled.vel.x * 0.06)),
+      cr[2] + Math.sin(f.time * 1.7) * 0.04 * idle - Math.max(-0.2, Math.min(0.2, pulled.vel.x * 0.025)),
     );
     cam.position.set(sh.cam[0] + f.pointer.x * 0.5, sh.cam[1] - f.pointer.y * 0.3, sh.cam[2]);
     s.look.set(...sh.look);
