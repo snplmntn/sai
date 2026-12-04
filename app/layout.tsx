@@ -1,23 +1,26 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Roboto_Flex, Roboto_Mono } from "next/font/google";
+import { ThemeProvider } from "next-themes";
 import "./globals.css";
-import { ThemeProvider } from "@/components/theme-provider";
-import { RunningPacman } from "@/components/running-pacman";
 import { Navbar } from "@/components/navbar";
+import { ClickRipple } from "@/components/click-ripple";
+import { SmoothScroll } from "@/components/smooth-scroll";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const robotoFlex = Roboto_Flex({
+  variable: "--font-roboto-flex",
   subsets: ["latin"],
+  axes: ["wdth", "opsz"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const robotoMono = Roboto_Mono({
+  variable: "--font-roboto-mono",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
   title: "Sean Paul Monton | Portfolio",
-  description: "Founding Software Engineer at Amplify, co-founder of Kalinga Spa and Laundry King MNL. Full stack engineer building the platforms businesses run on.",
+  description:
+    "Founding Software Engineer at Amplify. Builds AI agents, and the systems Kalinga Spa and Laundry King MNL run on.",
 };
 
 export default function RootLayout({
@@ -26,19 +29,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className="scroll-smooth">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <ThemeProvider
-            attribute="class"
-            defaultTheme="system"
-            enableSystem
-            disableTransitionOnChange
-          >
-            <Navbar />
-            {children}
-            <RunningPacman />
+    // next-themes sets the class on <html> before hydration, so React must not compare it.
+    <html lang="en" className={`${robotoFlex.variable} ${robotoMono.variable}`} suppressHydrationWarning>
+      <body>
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+          <Navbar />
+          {children}
+          <ClickRipple />
+          <SmoothScroll />
         </ThemeProvider>
       </body>
     </html>

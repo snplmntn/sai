@@ -1,41 +1,51 @@
-"use client";
+import Image from "next/image";
+import { PERSON } from "@/lib/portfolio";
+import { Emphasis } from "@/lib/emphasis";
 
-import { Badge } from "@/components/ui/badge";
+// Light dots on the dark paper, same crop as PERSON.portrait.
+const PORTRAIT_DARK = "/portrait-halftone-dark.png";
 
 export function About() {
   return (
-    <section id="about" className="py-16 px-4 w-full max-w-4xl mx-auto z-10 relative">
-        <div className="flex flex-col md:flex-row gap-8 items-start">
-            <div className="flex-1 space-y-6">
-                <Badge variant="outline" className="font-mono mb-2">About Me</Badge>
-                <h2 className="text-3xl font-bold tracking-tight">
-                    Building Software Solutions with <br/>
-                    <span className="text-primary/60">Purpose & Impact.</span>
-                </h2>
-                <p className="text-muted-foreground leading-relaxed text-lg">
-                    I co-founded <span className="text-foreground font-medium">Kalinga Spa</span> and <span className="text-foreground font-medium">Laundry King MNL</span>, and right now I am the <span className="text-foreground font-medium">Founding Software Engineer</span> at <span className="text-foreground font-medium">Amplify</span>, while I am still finishing my <span className="text-foreground font-medium">Bachelor of Science in Computer Science</span> at the <span className="text-foreground font-medium">Polytechnic University of the Philippines</span> as an <span className="text-foreground font-medium">SM Foundation Scholar</span>. It is a lot to hold at the same time, and I think that is really where I learn the most.
-                </p>
-                <div className="flex flex-wrap gap-8 pt-4">
-                    <div className="space-y-1">
-                        <p className="font-mono text-xs text-muted-foreground uppercase">Location</p>
-                        <p className="font-medium text-sm">Pasay City, Philippines</p>
-                    </div>
-                    <div className="space-y-1">
-                        <p className="font-mono text-xs text-muted-foreground uppercase">Status</p>
-                        <p className="font-medium text-green-500 text-sm">Open to Speaking Opportunities</p>
-                    </div>
-                </div>
-            </div>
-            {/* Optional: Add a profile image placeholder or abstract graphic here */}
-            <div className="w-full md:w-1/2 aspect-square bg-muted/20 rounded-2xl border border-border/50 flex items-center justify-center relative overflow-hidden group">
-                <div className="absolute inset-0 bg-gradient-to-tr from-primary/10 to-transparent opacity-50 group-hover:opacity-100 transition-opacity z-10" />
-                <img 
-                    src="/1726327405150.jpg" 
-                    alt="Sean Paul Monton Profile" 
-                    className="object-cover w-full h-full transition-transform duration-500 group-hover:scale-110"
-                />
-            </div>
+    <section id="about" className="bg-paper py-24 md:py-36">
+      <div className="wrap grid gap-10 md:grid-cols-[320px_minmax(0,1fr)] md:gap-16 lg:gap-24">
+        {/* Both halftones ship; CSS shows the one for the theme, so there is no flash on load. */}
+        <div className="w-full max-w-[320px]">
+          <Image
+            src={PERSON.portrait}
+            alt={PERSON.portraitAlt}
+            width={320}
+            height={320}
+            sizes="320px"
+            className="aspect-square w-full dark:hidden"
+          />
+          <Image
+            src={PORTRAIT_DARK}
+            alt={PERSON.portraitAlt}
+            width={320}
+            height={320}
+            sizes="320px"
+            className="hidden aspect-square w-full dark:block"
+          />
         </div>
+
+        <div className="flex flex-col">
+          <h2 className="title-lg max-w-[14ch]">Building software with purpose and impact.</h2>
+          <p className="mt-8 max-w-[62ch] text-[18px] leading-[1.6] text-mute">
+            <Emphasis text={PERSON.about} />
+          </p>
+          <dl className="mt-10 grid max-w-[62ch] gap-x-10 gap-y-4 border-t border-line pt-6 sm:grid-cols-2">
+            <div>
+              <dt className="label-mono">Based in</dt>
+              <dd className="mt-1 text-[16px] font-medium">{PERSON.location}</dd>
+            </div>
+            <div>
+              <dt className="label-mono">Status</dt>
+              <dd className="mt-1 text-[16px] font-medium">{PERSON.status}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
     </section>
   );
 }
