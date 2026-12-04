@@ -9,6 +9,7 @@ import {
 import { ArrowUp, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { scrollToTarget } from "@/lib/scroll";
+import { play } from "@/lib/sfx";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { LINKS, SECTIONS, type SectionId } from "@/lib/portfolio";
@@ -53,12 +54,13 @@ function flash(el: Element, arrived: Promise<void>): void {
   const ring = { outline: `2px solid ${rosso}`, outlineOffset: "6px" };
   const clear = { outline: `2px solid color-mix(in srgb, ${rosso} 0%, transparent)`, outlineOffset: "12px" };
   const reduced = prefersReducedMotion();
-  void arrived.then(() =>
+  void arrived.then(() => {
+    play("ping");
     el.animate(
       reduced ? [ring, ring] : [clear, { ...ring, offset: 0.15 }, { ...ring, offset: 0.8 }, clear],
       { duration: 1600, easing: "ease-out" },
-    ),
-  );
+    );
+  });
 }
 
 function runTool(call: Exclude<SaiToolCall, { dynamic: true }>): ToolOutcome {
@@ -115,6 +117,10 @@ function createSaiChat(onPageAction: () => void): Chat<SaiMessage> {
       const last = messages.at(-1);
       const steps = last?.parts.filter((p) => p.type === "step-start").length ?? 0;
       return steps < MAX_TOOL_STEPS && lastAssistantMessageIsCompleteWithToolCalls({ messages });
+    },
+    // a chime when SAI has finished answering, not between its tool steps
+    onFinish: ({ message, isError, isAbort }) => {
+      if (!isError && !isAbort && message.parts.at(-1)?.type === "text") play("chime");
     },
     onToolCall: ({ toolCall }) => {
       if (toolCall.dynamic) return;
@@ -342,6 +348,7 @@ export function Sai() {
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       e.preventDefault();
+      play("key");
       setReplyWaiting(false);
       setNudge(null);
       setOpen(true);
@@ -391,7 +398,7 @@ export function Sai() {
       {!open && (
         <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2 md:left-auto md:right-6 md:translate-x-0 md:items-end">
           {nudge && NUDGES[nudge] && (
-            <div className="flex w-max max-w-[calc(100vw-32px)] items-center rounded-2xl border border-line bg-paper text-ink shadow-[0_8px_24px_rgba(0,0,0,0.10)] motion-safe:animate-[sai-nudge_.35s_ease-out]">
+            <div className="flex w-max max-w-[calc(100vw-32px)] items-center rounded-2xl border border-line bg-paper text-ink shadow-[0_8px_24px_rgba(0,0,0,0.10)] dark:border-[#2e2e33] dark:bg-[#18181b] motion-safe:animate-[sai-nudge_.35s_ease-out]">
               <button
                 type="button"
                 onClick={() => {
@@ -440,7 +447,7 @@ export function Sai() {
           role="dialog"
           aria-label="SAI, Sean's agent"
           data-lenis-prevent
-          className="fixed inset-0 z-50 flex h-dvh flex-col bg-paper font-sans text-ink sm:inset-auto sm:bottom-4 sm:right-4 sm:top-4 sm:h-auto sm:w-[420px] sm:rounded-xl sm:border sm:border-line sm:shadow-[0_12px_40px_rgba(0,0,0,0.10)]"
+          className="fixed inset-0 z-50 flex h-dvh flex-col bg-paper font-sans text-ink sm:inset-auto sm:bottom-4 sm:right-4 sm:top-4 sm:h-auto sm:w-[420px] sm:rounded-xl sm:border sm:border-line sm:shadow-[0_12px_40px_rgba(0,0,0,0.10)] dark:sm:bg-[#111113] dark:sm:border-[#2e2e33]"
         >
           <header className="flex items-center justify-between border-b border-line py-1 pl-4 pr-1">
             <div className="flex items-center gap-2">

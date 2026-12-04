@@ -38,8 +38,9 @@ export const PERSON = {
 
 export const LINKS = {
   email: "snplmntn@gmail.com",
-  resume: "/Resume Sean Paul M. Monton.pdf",
-  resumeFileName: "Resume Sean Paul M. Monton.pdf",
+  // /cv serves the PDF as a download named resumeFileName (next.config.ts sets the same name)
+  resume: "/cv",
+  resumeFileName: "Sean Paul Monton CV.pdf",
   github: "https://github.com/snplmntn",
   linkedin: "https://www.linkedin.com/in/snplmntn",
   calendly: "https://calendly.com/2136seanpaul/30min",

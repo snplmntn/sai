@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import * as THREE from "three";
+import { onRise } from "@/lib/sfx";
 import { AGENTS, AGENTS_COPY, AGENT_ROLES } from "@/lib/portfolio";
 import { NIGHT, clamp, progressBar, logLerp, lr, mix3, span, ss, useScrollScene, win, type Kit, type SceneDef, type Vec3 } from "@/lib/three/ink";
 
@@ -208,6 +209,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     el.t2.style.transform = `translate(-50%,-50%) scale(${(0.8 + ss(0, 0.2, p) * 0.5).toFixed(3)})`;
     el.t3.style.opacity = String(win(p, 0.26, 0.52));
     el.n.textContent = String(beamsAt(p));
+    onRise("agents-beams", beamsAt(p), "ping");
     el.count.style.opacity = String(win(p, 0.26, 0.56));
     el.t4.style.opacity = String(ss(0.62, 0.68, p));
     progressBar(el.bar, p);

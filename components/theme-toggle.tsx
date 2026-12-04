@@ -2,6 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { play } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 
 // The icon and label follow the `dark` class through CSS rather than React state, so the
@@ -12,7 +13,10 @@ export function ThemeToggle({ className }: { className?: string }) {
   return (
     <button
       type="button"
-      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+      onClick={() => {
+        play("switch");
+        setTheme(resolvedTheme === "dark" ? "light" : "dark");
+      }}
       className={cn("flex size-11 items-center justify-center", className)}
     >
       <Moon className="size-5 dark:hidden" aria-hidden />

@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import { PROJECTS } from "@/lib/portfolio";
 import { cn } from "@/lib/utils";
+import { Legible } from "@/lib/emphasis";
 
 // The page wraps this in <section id="projects">, after the 3D scene.
 export function ProjectCards() {
@@ -33,7 +34,7 @@ export function ProjectCards() {
                   rel="noreferrer"
                   className="inline-flex items-start gap-1 after:absolute after:inset-0 after:rounded-[14px] hover:underline underline-offset-4"
                 >
-                  {p.title}
+                  <Legible text={p.title} />
                   <ArrowUpRight className="mt-1 size-5 shrink-0 text-mute" aria-hidden />
                 </a>
               ) : (
@@ -41,7 +42,9 @@ export function ProjectCards() {
               )}
             </h3>
             <p className="label-mono mt-2">{p.date}</p>
-            <p className="mt-4 text-[15px] leading-[1.6] text-mute">{p.desc}</p>
+            <p className="mt-4 text-[15px] leading-[1.6] text-mute">
+              <Legible text={p.desc} />
+            </p>
 
             <ul aria-label="Stack" className="mt-auto flex flex-wrap gap-1.5 pt-6">
               {p.stack.map((s) => (

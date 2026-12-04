@@ -1,4 +1,5 @@
 import Lenis from "lenis";
+import { whoosh } from "@/lib/sfx";
 
 // One smooth-scroll engine for the whole page. Wheel and trackpad glide (Lenis); touch stays
 // native. Every jump (nav links, in-page # links, SAI) goes through scrollToTarget, which takes
@@ -7,6 +8,7 @@ import Lenis from "lenis";
 export const NAV_OFFSET = 72; // keep in sync with html scroll-padding-top in globals.css
 
 let lenis: Lenis | null = null;
+let stopWhoosh = () => {};
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -23,11 +25,13 @@ export function startSmoothScroll(): () => void {
   });
   // Touch, pointer or key input cancels a ride in progress (wheel input already takes over).
   const cancel = () => {
+    stopWhoosh();
     if (lenis?.isScrolling === "smooth") lenis.scrollTo(window.scrollY, { immediate: true, force: true });
   };
   const opts = { passive: true } as const;
   window.addEventListener("touchstart", cancel, opts);
   window.addEventListener("keydown", cancel);
+  window.addEventListener("wheel", stopWhoosh, opts); // Lenis hands the wheel back on its own
   // In-page # links anywhere on the page ride the same scroll, unless their own handler took over.
   const onClick = (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -44,6 +48,7 @@ export function startSmoothScroll(): () => void {
     cancelAnimationFrame(raf);
     window.removeEventListener("touchstart", cancel);
     window.removeEventListener("keydown", cancel);
+    window.removeEventListener("wheel", stopWhoosh);
     document.removeEventListener("click", onClick);
     lenis?.destroy();
     lenis = null;
@@ -64,7 +69,10 @@ export function scrollToTarget(
     window.scrollTo({ top, behavior: "instant" });
     return Promise.resolve();
   }
-  const duration = fast ? 0.7 : rideSeconds(Math.abs(top - window.scrollY));
+  const distance = Math.abs(top - window.scrollY);
+  const duration = fast ? 0.7 : rideSeconds(distance);
+  stopWhoosh();
+  stopWhoosh = distance > 40 ? whoosh(duration) : () => {};
   return new Promise((resolve) => {
     lenis!.scrollTo(top, { duration, easing: easeInOutCubic, force: true, onComplete: () => resolve() });
     window.setTimeout(resolve, duration * 1000 + 200); // also settle if a cancel skips onComplete

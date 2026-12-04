@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import * as THREE from "three";
 import { HERO_COPY, HERO_STATS, LINKS, PERSON } from "@/lib/portfolio";
+import { engine } from "@/lib/sfx";
 import { PRINT, clamp, progressBar, mix3, span, ss, useScrollScene, win, type Kit, type SceneDef, type Vec3 } from "@/lib/three/ink";
 import { buildRosso, createThrust, type Rosso } from "@/lib/three/rosso";
 
@@ -156,6 +157,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
       (t.m.material as THREE.MeshBasicMaterial).opacity = f.reduced ? 0 : clamp(0.15 + warp * 2);
     });
     s.thrust.step(car, s.rosso.emit, f.dt, warp, !f.reduced);
+    engine(s.speed);
   },
   overlay(el, { p }) {
     el.t1.style.opacity = String(p < 0.02 ? 1 : 1 - ss(0.05, 0.12, p));

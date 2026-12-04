@@ -4,7 +4,7 @@ import { ThemeProvider } from "next-themes";
 import "./globals.css";
 import { Navbar } from "@/components/navbar";
 import { ClickRipple } from "@/components/click-ripple";
-import { SmoothScroll } from "@/components/smooth-scroll";
+import { PageRuntime } from "@/components/page-runtime";
 
 const robotoFlex = Roboto_Flex({
   variable: "--font-roboto-flex",
@@ -17,10 +17,17 @@ const robotoMono = Roboto_Mono({
   subsets: ["latin"],
 });
 
+const title = "Sean Paul Monton | Portfolio";
+const description =
+  "Founding Software Engineer at Amplify. Builds AI agents, and the systems Kalinga Spa and Laundry King MNL run on.";
+
+// app/opengraph-image.png is the link preview card (the hero's first frame); Next adds its tags.
 export const metadata: Metadata = {
-  title: "Sean Paul Monton | Portfolio",
-  description:
-    "Founding Software Engineer at Amplify. Builds AI agents, and the systems Kalinga Spa and Laundry King MNL run on.",
+  metadataBase: new URL("https://snplmntn.vercel.app"),
+  title,
+  description,
+  openGraph: { title, description, url: "/", siteName: "Sean Paul Monton", type: "website" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 export default function RootLayout({
@@ -36,7 +43,7 @@ export default function RootLayout({
           <Navbar />
           {children}
           <ClickRipple />
-          <SmoothScroll />
+          <PageRuntime />
         </ThemeProvider>
       </body>
     </html>

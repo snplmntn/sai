@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const RESUME_PATH = "/Resume Sean Paul M. Monton.pdf";
+// keep the filename in sync with LINKS.resumeFileName in lib/portfolio.ts
 const RESUME_DOWNLOAD = 'attachment; filename="Sean Paul Monton CV.pdf"';
 
 const nextConfig: NextConfig = {

@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import * as THREE from "three";
+import { onRise } from "@/lib/sfx";
 import { PROJECTS, PROJECTS_COPY, PROJECT_STATS } from "@/lib/portfolio";
 import {
   PRINT,
@@ -19,6 +20,7 @@ import {
   type Vec3,
 } from "@/lib/three/ink";
 import { ROSSO_RED } from "@/lib/three/rosso";
+import { Legible } from "@/lib/emphasis";
 
 // The beats over the 300vh track, by scroll progress:
 //   0     the arm unfolds beside the section title
@@ -66,6 +68,11 @@ const P: Record<"fold" | "hold" | "pick" | "place" | "wind" | "whip", Pose> = {
 const lp = (a: Pose, b: Pose, t: number): Pose => a.map((v, i) => v + ((b[i] ?? 0) - v) * t);
 // how many project blocks sit on the belt at p
 const landed = (p: number) => clamp(Math.floor((p - C0) / CL + 0.25), 0, PROJECTS.length);
+// arm moves so far: each cycle reaches for a block (u 0) and swings it to the belt (u .35)
+const moves = (p: number) => {
+  const c = (p - C0) / CL;
+  return c < 0 ? 0 : Math.min(PROJECTS.length * 2, Math.floor(c) * 2 + (c % 1 < 0.35 ? 1 : 2));
+};
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function makeArm(kit: Kit, body: THREE.Material, dark: THREE.Material) {
@@ -268,6 +275,10 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     el.t2.style.transform = `translate(-50%,-50%) scale(${(0.85 + ss(0.12, 0.47, p) * 0.35).toFixed(3)})`;
     el.count.style.opacity = String(win(p, 0.12, 0.5, 0.03));
     el.n.textContent = pad(landed(p));
+    onRise("arm-moves", moves(p), "servo");
+    onRise("arm-landed", landed(p), "clunk");
+    onRise("arm-throw", Number(p >= RELEASE), "throw");
+    onRise("arm-hit", Number(p >= HIT), "impact");
     const st = win(p, 0.52, 0.7, 0.02);
     el.stats.style.opacity = st > 0 ? "1" : "0";
     el.stats.dataset.on = String(st > 0.5);
@@ -339,7 +350,7 @@ export function ProjectsAssembly() {
                 key={pr.id}
                 className="absolute -mt-[34px] -translate-x-1/2 -translate-y-full rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-[5px] text-[14px] font-semibold whitespace-nowrap opacity-0 transition-opacity duration-250"
               >
-                {pr.title}
+                <Legible text={pr.title} />
                 <span className="ml-1.5 font-normal text-mute max-[700px]:hidden">{pr.blockTag}</span>
               </div>
             ))}
@@ -347,7 +358,7 @@ export function ProjectsAssembly() {
           <div
             data-el="stats"
             data-on="false"
-            className="group absolute inset-x-0 top-[13vh] grid grid-cols-3 gap-4 px-[max(4vw,16px)] opacity-0 [text-shadow:0_0_10px_var(--color-paper),0_0_22px_var(--color-paper)] max-[700px]:top-[11vh] max-[700px]:gap-2"
+            className="group absolute inset-x-0 top-0 grid grid-cols-3 gap-4 transition-opacity duration-300 motion-reduce:transition-none bg-linear-to-b from-paper from-55% to-transparent px-[max(4vw,16px)] pt-[13vh] pb-[12vh] opacity-0 [text-shadow:0_0_10px_var(--color-paper),0_0_22px_var(--color-paper)] max-[700px]:gap-2 max-[700px]:pt-[11vh]"
           >
             {PROJECT_STATS.map((s, i) => (
               <div

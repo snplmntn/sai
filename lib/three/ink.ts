@@ -316,6 +316,21 @@ function dispose(scene: THREE.Scene) {
 
 // Mounts a scene's canvas into `host` and drives it until the returned cleanup runs.
 // Without WebGL the canvas is skipped and only the HTML overlay runs.
+// Render resolution adapts to the device. Every scene feeds its frame times in; when frames
+// average slower than ~40fps for a couple of seconds, all scenes drop to a lower pixel ratio
+// (uDot scales with it, so the halftone dots keep their size on screen). It never steps back up
+// within a visit, so a weak phone settles instead of flickering between levels.
+let quality = 1;
+let paceSum = 0;
+let paceFrames = 0;
+function pace(elapsed: number) {
+  if (elapsed <= 0 || elapsed > 0.25) return; // first frame, or the tab was away
+  paceSum += elapsed;
+  if (++paceFrames < 90) return;
+  if (paceSum / paceFrames > 1 / 40 && quality > 0.5) quality = Math.max(0.5, quality * 0.75);
+  paceSum = paceFrames = 0;
+}
+
 export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root: HTMLElement, host: HTMLElement) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const el = collect(root, def.els);
@@ -341,6 +356,7 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
   let raf = 0;
   let last = 0;
   let time = 0;
+  let applied = quality;
 
   const progress = () => {
     if (!def.pinned) return 0;
@@ -358,6 +374,8 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
   const tick = (now: number) => {
     const elapsed = last ? (now - last) / 1000 : 0;
     last = now;
+    pace(elapsed);
+    if (applied !== quality) resize();
     time += elapsed; // wall clock while on screen; only the step is capped
     const dt = Math.min(0.05, elapsed);
     draw(dt);
@@ -387,7 +405,8 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     width = host.clientWidth;
     height = host.clientHeight;
     if (!gl || !width || !height) return;
-    const dpr = Math.min(width < 700 ? 1.5 : 2, devicePixelRatio || 1);
+    applied = quality;
+    const dpr = Math.max(0.75, Math.min(width < 700 ? 1.5 : 2, devicePixelRatio || 1) * quality);
     gl.renderer.setPixelRatio(dpr);
     gl.renderer.setSize(width, height, false);
     gl.setDpr(dpr);

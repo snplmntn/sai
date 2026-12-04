@@ -1,5 +1,6 @@
 import { Cloud, Code, Globe, Trophy, type LucideIcon } from "lucide-react";
 import { AWARDS, COMMUNITY, HONORS, type Award, type Role } from "@/lib/portfolio";
+import { Legible } from "@/lib/emphasis";
 
 const ICONS: Record<Role["icon"], LucideIcon> = { Globe, Cloud, Trophy, Code };
 
@@ -21,7 +22,7 @@ function AwardList({ title, items }: { title: string; items: Award[] }) {
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
               <div className="min-w-0">
-                <p className={a.win ? "text-[17px] font-semibold text-rosso" : "text-[17px] font-semibold"}>{a.title}</p>
+                <p className={a.win ? "text-[17px] font-semibold text-rosso" : "text-[17px] font-semibold"}><Legible text={a.title} /></p>
                 <p className="text-[15px] text-mute">{a.issuer}</p>
               </div>
               <p className="label-mono shrink-0">{a.date}</p>

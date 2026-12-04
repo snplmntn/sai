@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SoundToggle } from "@/components/sound-toggle";
 import { LINKS, PERSON, SECTIONS } from "@/lib/portfolio";
 import { smoothScrollTo } from "@/lib/utils";
 
@@ -48,7 +49,8 @@ export function Navbar() {
                 {s.label}
               </a>
             ))}
-            <ThemeToggle className="ml-1" />
+            <SoundToggle className="ml-1" />
+            <ThemeToggle />
             <a
               href={LINKS.resume}
               download={LINKS.resumeFileName}
@@ -74,6 +76,7 @@ export function Navbar() {
           <div className="wrap flex h-16 items-center justify-between">
             <SheetTitle className="text-[17px] font-semibold tracking-[-0.03em]">{PERSON.name}</SheetTitle>
             <div className="-mr-2.5 flex items-center">
+              <SoundToggle />
               <ThemeToggle />
               <SheetClose aria-label="Close menu" className="flex size-11 items-center justify-center">
                 <X className="size-6" aria-hidden />
