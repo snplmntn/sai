@@ -385,7 +385,10 @@ function createGrab(
       const px = ((v.x + 1) / 2) * r.width + r.left;
       const py = ((1 - v.y) / 2) * r.height + r.top;
       const d = cam.position.distanceTo(sphere.center);
-      const rad = (sphere.radius / (d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))) * (r.height / 2) * 0.75;
+      // on-screen radius: project the sphere's edge (camera-up from its centre), which holds for
+      // any framing, a view offset included
+      at.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(sphere.radius).add(sphere.center).project(cam);
+      const rad = Math.hypot(((at.x - v.x) / 2) * r.width, ((at.y - v.y) / 2) * r.height) * 0.75;
       if (Math.hypot(x - px, y - py) <= Math.max(rad, 28) && d < bestDist) {
         best = i;
         bestDist = d;

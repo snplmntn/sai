@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import * as THREE from "three";
-import { onRise } from "@/lib/sfx";
+import { play } from "@/lib/sfx";
 import { AGENTS, AGENTS_COPY, AGENT_ROLES } from "@/lib/portfolio";
 import { NIGHT, clamp, progressBar, logLerp, lr, mix3, span, ss, useScrollScene, win, type Kit, type SceneDef, type Vec3 } from "@/lib/three/ink";
 
@@ -27,6 +27,14 @@ const SHOTS_NARROW: readonly Shot[] = SHOTS.map((k, i) => ({ ...k, ...NARROW[i] 
 const SAT: Vec3 = [0, 0.6, 0];
 // beams light up one tool at a time while the camera pulls back
 const beamsAt = (p: number) => Math.round(ss(0.28, 0.5, p) * BEAMS);
+// Scroll says how many beams should be out; each one then flies on its own clock, so a fast
+// scroll still lands them one after another. A beam leaves once the one before it is a few
+// steps along, and pulls back in reverse order when the visitor scrolls up.
+const FLIGHT = 0.7; // seconds from the satellite to the ground
+const STAGGER = 0.1; // how far along the previous beam must be before the next one leaves
+const RIPPLES = 12; // landing rings in flight at once
+const RIPPLE_DOTS = 28;
+const RIPPLE_LIFE = 1.1;
 
 // the constellation: orbit radius, tilt, phase; one per agent, labelled with its short role (AGENT_ROLES)
 const RINGS: readonly [number, number, number][] = [
@@ -78,7 +86,14 @@ type State = {
   beamGeo: THREE.BufferGeometry;
   hitPos: Float32Array;
   hitGeo: THREE.BufferGeometry;
+  hitMat: THREE.PointsMaterial;
   targets: THREE.Vector3[];
+  flight: Float32Array; // 0 (in the satellite) → 1 (landed), per beam
+  landed: number;
+  ripples: { g: THREE.Points; mat: THREE.PointsMaterial; beam: number; age: number }[];
+  nextRipple: number;
+  packetPos: Float32Array;
+  packetGeo: THREE.BufferGeometry;
 };
 
 const ELS = ["t2", "t3", "count", "n", "tags", "t4", "bar"] as const;
@@ -87,6 +102,20 @@ const X = new THREE.Vector3(1, 0, 0);
 const tv = new THREE.Vector3();
 const tip = new THREE.Vector3();
 const tgt = new THREE.Vector3();
+const site = new THREE.Vector3();
+const normal = new THREE.Vector3();
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+const fract = (x: number) => x - Math.floor(x);
+
+// a beam touches down: a ring spreads from its site and the agent ping sounds, climbing a
+// little through a run of landings
+function land(s: State, beam: number) {
+  const r = s.ripples[s.nextRipple];
+  s.nextRipple = (s.nextRipple + 1) % RIPPLES;
+  r.beam = beam;
+  r.age = 0;
+  play("ping", 1 + (beam % 8) * 0.05);
+}
 
 const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   palette: NIGHT,
@@ -141,9 +170,34 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     const hitPos = new Float32Array(BEAMS * 3);
     const hitGeo = new THREE.BufferGeometry();
     hitGeo.setAttribute("position", new THREE.BufferAttribute(hitPos, 3));
-    const hits = new THREE.Points(hitGeo, new THREE.PointsMaterial({ size: 0.9, map: kit.dotTex, transparent: true, alphaTest: 0.5, color: ROSSO }));
+    const hitMat = new THREE.PointsMaterial({ size: 0.9, map: kit.dotTex, transparent: true, alphaTest: 0.5, color: ROSSO });
+    const hits = new THREE.Points(hitGeo, hitMat);
     hits.frustumCulled = false;
     scene.add(hits);
+
+    // landing rings: a circle of halftone dots that spreads over the surface around a new site
+    const ring = new Float32Array(RIPPLE_DOTS * 3);
+    for (let i = 0; i < RIPPLE_DOTS; i++) {
+      const a = (i / RIPPLE_DOTS) * Math.PI * 2;
+      ring.set([Math.cos(a), Math.sin(a), 0], i * 3);
+    }
+    const ringGeo = new THREE.BufferGeometry();
+    ringGeo.setAttribute("position", new THREE.BufferAttribute(ring, 3));
+    const ripples = Array.from({ length: RIPPLES }, () => {
+      const mat = new THREE.PointsMaterial({ size: 0.55, map: kit.dotTex, transparent: true, alphaTest: 0.3, color: ROSSO, depthWrite: false });
+      const g = new THREE.Points(ringGeo, mat);
+      g.visible = false;
+      scene.add(g);
+      return { g, mat, beam: -1, age: RIPPLE_LIFE };
+    });
+
+    // packets of light running down the live beams
+    const packetPos = new Float32Array(BEAMS * 3).fill(-999);
+    const packetGeo = new THREE.BufferGeometry();
+    packetGeo.setAttribute("position", new THREE.BufferAttribute(packetPos, 3));
+    const packets = new THREE.Points(packetGeo, kit.tint(new THREE.PointsMaterial({ size: 0.42, map: kit.dotTex, transparent: true, alphaTest: 0.5 }), "ink"));
+    packets.frustumCulled = false;
+    scene.add(packets);
 
     // star dust for depth
     const dust = new Float32Array(500 * 3);
@@ -153,7 +207,25 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     const dustMat = new THREE.PointsMaterial({ size: 0.35, map: kit.dotTex, transparent: true, alphaTest: 0.5 });
     scene.add(new THREE.Points(dustGeo, kit.tint(dustMat, "ink")));
 
-    return { cam: kit.cam, earth, sat, minis, rings, beamPos, beamGeo, hitPos, hitGeo, targets };
+    return {
+      cam: kit.cam,
+      earth,
+      sat,
+      minis,
+      rings,
+      beamPos,
+      beamGeo,
+      hitPos,
+      hitGeo,
+      hitMat,
+      targets,
+      flight: new Float32Array(BEAMS),
+      landed: 0,
+      ripples,
+      nextRipple: 0,
+      packetPos,
+      packetGeo,
+    };
   },
   frame(s, f) {
     const { p, time, reduced } = f;
@@ -177,22 +249,66 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     cam.fov = 35 + ss(0.22, 0.28, p) * (1 - ss(0.28, 0.36, p)) * 14;
     cam.updateProjectionMatrix();
     s.earth.rotation.y = time * (reduced ? 0 : 0.03) + p * 1.5;
-    // beams
+    // beams: scroll sets how many should be out; each flies, lands and retracts on its own clock
     const nb = beamsAt(p);
+    const step = f.dt / FLIGHT;
+    for (let i = 0; i < BEAMS; i++) {
+      const was = s.flight[i];
+      if (reduced) s.flight[i] = i < nb ? 1 : 0;
+      else if (i < nb) {
+        if (i === 0 || s.flight[i - 1] >= STAGGER) s.flight[i] = Math.min(1, was + step);
+      } else if (i === BEAMS - 1 || s.flight[i + 1] <= 1 - STAGGER) s.flight[i] = Math.max(0, was - step * 1.6);
+      if (was < 1 && s.flight[i] === 1 && !reduced) land(s, i);
+    }
+    let landed = 0;
     s.sat.s.updateMatrixWorld();
     tip.set(0, -0.7, 0).applyMatrix4(s.sat.s.matrixWorld);
     for (let i = 0; i < BEAMS; i++) {
-      if (i < nb) {
-        tv.copy(s.targets[i]).applyAxisAngle(UP, s.earth.rotation.y).add(EARTH);
-        s.beamPos.set([tip.x, tip.y, tip.z, tv.x, tv.y, tv.z], i * 6);
-        s.hitPos.set([tv.x, tv.y + 0.3, tv.z], i * 3);
-      } else {
+      const k = s.flight[i];
+      if (k <= 0) {
         s.beamPos.set([0, -999, 0, 0, -999, 0], i * 6);
         s.hitPos.set([0, -999, 0], i * 3);
+        s.packetPos.set([0, -999, 0], i * 3);
+        continue;
+      }
+      tv.copy(s.targets[i]).applyAxisAngle(UP, s.earth.rotation.y).add(EARTH);
+      site.lerpVectors(tip, tv, easeOut(k)); // the beam's head eases in as it lands
+      s.beamPos.set([tip.x, tip.y, tip.z, site.x, site.y, site.z], i * 6);
+      if (k >= 1) {
+        landed++;
+        s.hitPos.set([tv.x, tv.y + 0.3, tv.z], i * 3);
+        // a packet runs down every live beam, each on its own phase
+        site.lerpVectors(tip, tv, fract(time * 0.55 + i * 0.37));
+        s.packetPos.set([site.x, site.y, site.z], i * 3);
+      } else {
+        s.hitPos.set([0, -999, 0], i * 3);
+        s.packetPos.set([0, -999, 0], i * 3);
       }
     }
+    s.landed = landed;
     s.beamGeo.attributes.position.needsUpdate = true;
     s.hitGeo.attributes.position.needsUpdate = true;
+    s.packetGeo.attributes.position.needsUpdate = true;
+    // the lit sites breathe
+    s.hitMat.size = 0.9 + (reduced ? 0 : Math.sin(time * 2.4) * 0.18);
+    // landing rings spread over the surface and fade, riding the turning Earth
+    for (const r of s.ripples) {
+      if (r.beam < 0) continue;
+      r.age += f.dt;
+      if (r.age >= RIPPLE_LIFE || s.flight[r.beam] < 1) {
+        r.g.visible = false;
+        r.beam = -1;
+        continue;
+      }
+      const t = r.age / RIPPLE_LIFE;
+      tv.copy(s.targets[r.beam]).applyAxisAngle(UP, s.earth.rotation.y);
+      normal.copy(tv).normalize();
+      r.g.position.copy(tv).add(EARTH).addScaledVector(normal, 0.15);
+      r.g.lookAt(site.copy(r.g.position).add(normal));
+      r.g.scale.setScalar(0.4 + easeOut(t) * 3.2);
+      r.mat.opacity = 1 - t;
+      r.g.visible = true;
+    }
     // constellation
     const cv = ss(0.46, 0.58, p);
     RINGS.forEach(([r, tilt, ph], i) => {
@@ -209,8 +325,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     el.t2.style.opacity = String(1 - ss(0.12, 0.2, p));
     el.t2.style.transform = `translate(-50%,-50%) scale(${(0.8 + ss(0, 0.2, p) * 0.5).toFixed(3)})`;
     el.t3.style.opacity = String(win(p, 0.26, 0.52));
-    el.n.textContent = String(beamsAt(p));
-    onRise("agents-beams", beamsAt(p), "ping", 0.06);
+    el.n.textContent = String(s ? s.landed : beamsAt(p));
     el.count.style.opacity = String(win(p, 0.26, 0.56));
     el.t4.style.opacity = String(ss(0.62, 0.68, p));
     progressBar(el.bar, p);

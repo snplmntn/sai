@@ -10,7 +10,7 @@ const SECONDARY = [
 
 export function Contact({ visual }: { visual?: React.ReactNode }) {
   return (
-    <section id="contact" className="bg-paper pt-24 md:pt-36">
+    <section id="contact" className="relative bg-paper pt-24 md:pt-36">
       <div className="wrap grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           <h2 className="title-xl max-w-[11ch]">Have an agent in mind?</h2>

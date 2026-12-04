@@ -1,20 +1,31 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { PRINT, useScrollScene, type SceneDef } from "@/lib/three/ink";
 import { buildRosso, createThrust, type Rosso } from "@/lib/three/rosso";
 import { rev } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 
-type State = { car: THREE.Group; rosso: Rosso; thrust: ReturnType<typeof createThrust> };
+type State = {
+  car: THREE.Group;
+  rosso: Rosso;
+  thrust: ReturnType<typeof createThrust>;
+  cam: THREE.PerspectiveCamera;
+};
 
 // when the visitor last tapped the car (performance.now ms); the frame turns it into a hop
 let revAt = -Infinity;
 const HOP_MS = 650;
 
+// The car rests in its slot (`anchor`) but the canvas (`host`) covers the whole contact
+// section, so it can be thrown out over the heading and links; clicks pass through the canvas.
+// Each frame the camera is framed on the slot and widened to the canvas (a view offset), so
+// the resting car sits exactly where the slot is, whatever the layout.
+let frameOn: { anchor: HTMLElement; host: HTMLElement } | null = null;
+
 // The hero's opening three-quarter view, idling in place (a bob, a slow yaw drift, hover dots).
-// Grab it and throw it around its box (it springs back); tap it to rev the engine.
+// Grab it and throw it anywhere in the section (it springs home); tap it to rev the engine.
 const SCENE: SceneDef<State, never> = {
   palette: PRINT,
   far: 100,
@@ -28,9 +39,18 @@ const SCENE: SceneDef<State, never> = {
     car.add(rosso.g);
     kit.cam.position.set(-2.4, 1.6, 7.6);
     kit.cam.lookAt(0, -0.1, 0);
-    return { car, rosso, thrust: createThrust(kit) };
+    return { car, rosso, thrust: createThrust(kit), cam: kit.cam };
   },
-  frame({ car, rosso, thrust }, { time, dt, reduced, grab }) {
+  frame({ car, rosso, thrust, cam }, { time, dt, reduced, grab }) {
+    if (frameOn) {
+      const a = frameOn.anchor.getBoundingClientRect();
+      const c = frameOn.host.getBoundingClientRect();
+      if (a.width > 0 && a.height > 0) {
+        cam.aspect = a.width / a.height;
+        cam.setViewOffset(a.width, a.height, c.left - a.left, c.top - a.top, c.width, c.height);
+        cam.updateProjectionMatrix();
+      }
+    }
     const h = (performance.now() - revAt) / HOP_MS;
     const hop = h >= 0 && h < 1 && !reduced ? Math.sin(h * Math.PI) * 0.35 * (1 - h * 0.5) : 0;
     const pulled = grab[0];
@@ -47,23 +67,32 @@ const SCENE: SceneDef<State, never> = {
 };
 
 export function RossoParked({ className }: { className?: string }) {
-  const root = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLElement | null>(null);
   const host = useRef<HTMLDivElement>(null);
-  useScrollScene(SCENE, root, host);
+  // presses anywhere in the section can catch the car, wherever it has been thrown
+  useEffect(() => {
+    if (!anchor.current || !host.current) return;
+    stage.current = anchor.current.closest("section") ?? anchor.current;
+    frameOn = { anchor: anchor.current, host: host.current };
+    return () => {
+      frameOn = null;
+    };
+  }, []);
+  useScrollScene(SCENE, stage, host);
   return (
-    // a tap (not a drag; the drag swallows its own click) revs the car
+    // a tap (not a drag; the drag swallows its own click) revs the car. Not positioned, so the
+    // canvas below takes the section as its box.
     <div
-      ref={root}
-      className={cn("relative select-none", className)}
+      ref={anchor}
+      className={cn("flex select-none flex-col justify-end", className)}
       onClick={() => {
         revAt = performance.now();
         rev();
       }}
     >
-      <div ref={host} aria-hidden="true" className="h-full w-full" />
-      <p className="label-mono pointer-events-none absolute inset-x-0 bottom-1 text-center [[data-dragged]_&]:opacity-0 transition-opacity">
-        Grab it · tap to rev
-      </p>
+      <div ref={host} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10" />
+      <p className="label-mono pb-1 text-center transition-opacity [[data-dragged]_&]:opacity-0">Grab it · tap to rev</p>
     </div>
   );
 }
