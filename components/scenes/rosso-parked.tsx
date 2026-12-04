@@ -16,6 +16,7 @@ type State = {
 
 // when the visitor last tapped the car (performance.now ms); the frame turns it into a hop
 let revAt = -Infinity;
+let tapsSeen = 0;
 const HOP_MS = 650;
 
 // The car rests in its slot (`anchor`) but the canvas (`host`) covers the whole contact
@@ -33,6 +34,7 @@ const SCENE: SceneDef<State, never> = {
   grab: (s) => [s.car],
   els: [],
   build(kit) {
+    tapsSeen = 0; // a fresh grab counts from zero
     const car = new THREE.Group();
     kit.scene.add(car);
     const rosso = buildRosso(kit);
@@ -51,9 +53,14 @@ const SCENE: SceneDef<State, never> = {
         cam.updateProjectionMatrix();
       }
     }
+    const pulled = grab[0];
+    if (pulled.taps !== tapsSeen) {
+      tapsSeen = pulled.taps;
+      revAt = performance.now();
+      rev();
+    }
     const h = (performance.now() - revAt) / HOP_MS;
     const hop = h >= 0 && h < 1 && !reduced ? Math.sin(h * Math.PI) * 0.35 * (1 - h * 0.5) : 0;
-    const pulled = grab[0];
     const idle = 1 - pulled.hold; // held, the bob and rock settle in the visitor's hand
     car.position.set(0, Math.sin(time * 2.1) * 0.09 * idle + hop, 0).add(pulled.off);
     car.rotation.set(
@@ -81,16 +88,9 @@ export function RossoParked({ className }: { className?: string }) {
   }, []);
   useScrollScene(SCENE, stage, host);
   return (
-    // a tap (not a drag; the drag swallows its own click) revs the car. Not positioned, so the
-    // canvas below takes the section as its box.
-    <div
-      ref={anchor}
-      className={cn("flex select-none flex-col justify-end", className)}
-      onClick={() => {
-        revAt = performance.now();
-        rev();
-      }}
-    >
+    // a tap on the car (wherever it has been thrown) revs it; see the frame. Not positioned, so
+    // the canvas below takes the section as its box.
+    <div ref={anchor} className={cn("flex select-none flex-col justify-end", className)}>
       <div ref={host} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10" />
       <p className="label-mono pb-1 text-center transition-opacity [[data-dragged]_&]:opacity-0">Grab it · tap to rev</p>
     </div>

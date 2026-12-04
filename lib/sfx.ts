@@ -208,8 +208,14 @@ export function engine(level: number): void {
 // A blip of the engine for the parked car: it revs up and settles, about a second.
 export function rev(): void {
   const c = live();
+  if (!c) return;
   const buf = buffers.get("engine");
-  if (!c || !buf) return;
+  if (!buf) {
+    // the first tap also starts the audio: rev once the loop decodes, if that's within a beat
+    const asked = performance.now();
+    void ready.get("engine")?.then((b) => b && performance.now() - asked < 400 && rev());
+    return;
+  }
   const t = c.currentTime;
   const src = c.createBufferSource();
   src.buffer = buf;

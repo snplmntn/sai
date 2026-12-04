@@ -282,7 +282,9 @@ export type Frame = {
 // Where the visitor has pulled a grabbable object: a world-space offset the scene adds to the
 // object's choreographed position; its velocity, for leaning into the motion; and `hold`, which
 // eases 0 → 1 while it is held, so the scene can settle its idle bob in the visitor's hand.
-export type Grabbed = { off: THREE.Vector3; vel: THREE.Vector3; held: boolean; hold: number };
+// `taps` counts presses released without a drag: a touch on an object can't also be a click
+// (the grab cancels it so the page won't scroll), so the scene watches this for taps instead.
+export type Grabbed = { off: THREE.Vector3; vel: THREE.Vector3; held: boolean; hold: number; taps: number };
 
 export type SceneDef<S, E extends string> = {
   palette: ByMode<Theme>;
@@ -350,7 +352,7 @@ function createGrab(
   wake: () => void,
 ) {
   if (!targets.length) return NO_GRAB;
-  const state: Grabbed[] = targets.map(() => ({ off: new THREE.Vector3(), vel: new THREE.Vector3(), held: false, hold: 0 }));
+  const state: Grabbed[] = targets.map(() => ({ off: new THREE.Vector3(), vel: new THREE.Vector3(), held: false, hold: 0, taps: 0 }));
   const last = targets.map(() => new THREE.Vector3()); // offset at the previous frame
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -444,7 +446,7 @@ function createGrab(
       const swallow = (c: Event) => c.stopPropagation();
       window.addEventListener("click", swallow, { capture: true, once: true });
       window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
-    }
+    } else g.taps++;
     if (performance.now() - held.t > 90) g.vel.set(0, 0, 0); // held still before letting go: no throw
     g.held = false;
     if (reduced) g.off.set(0, 0, 0); // no flight or wobble: straight home
