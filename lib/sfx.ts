@@ -58,7 +58,9 @@ export function startSfx(): () => void {
   };
 }
 
-const live = () => (ctx && !muted && ctx.state === "running" ? ctx : null);
+// A context still starting up (the first click creates it) queues sounds and plays them once it
+// runs, so only a hidden tab, whose context is suspended on purpose, skips them.
+const live = () => (ctx && !muted && !document.hidden ? ctx : null);
 
 // ---------- building blocks ----------
 
