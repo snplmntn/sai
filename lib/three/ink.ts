@@ -276,13 +276,20 @@ export type Frame = {
   width: number;
   height: number;
   pointer: { x: number; y: number }; // -0.5..0.5 across the window
+  drag: { x: number; y: number }; // radians the visitor has dragged the scene (yaw, tilt); see Drag
 };
+
+// Grab-and-spin. "spring": the drag eases back to the choreographed pose on release, settling
+// on the nearest full turn, so the scroll story is unchanged. "turntable": the spin stays where
+// it is left. Either way a flick carries momentum, and tilt always eases back to level.
+export type DragMode = "spring" | "turntable";
 
 export type SceneDef<S, E extends string> = {
   palette: ByMode<Theme>;
   fov?: number;
   far: number;
   pinned: boolean;
+  drag?: DragMode;
   els: readonly E[]; // `data-el` names the overlay drives
   build(kit: Kit): S;
   frame(s: S, f: Frame): void;
@@ -316,6 +323,98 @@ function dispose(scene: THREE.Scene) {
 
 // Mounts a scene's canvas into `host` and drives it until the returned cleanup runs.
 // Without WebGL the canvas is skipped and only the HTML overlay runs.
+// ---------- drag ----------
+
+const TURN = Math.PI * 2;
+const TILT = 0.45; // radians of tilt allowed either way
+
+// Turns pointer drags on `stage` into a yaw/tilt angle with momentum. Phones spin on sideways
+// swipes only (touch-action: pan-y), so vertical swipes still scroll the page. Links, buttons
+// and fields keep their own clicks. A drag past a few pixels swallows the click that follows,
+// so letting go of a spin never fires a tap. The first drag marks <html data-dragged>, which
+// hides the "drag to spin" hints.
+function createDrag(mode: DragMode | undefined, stage: HTMLElement, reduced: boolean, wake: () => void) {
+  const angle = { x: 0, y: 0 };
+  if (!mode) return { angle, step: () => {}, release: () => {} };
+  const v = { x: 0, y: 0 };
+  let held: { id: number; x: number; y: number; t: number; moved: number } | null = null;
+  const perPx = () => TURN / Math.max(600, stage.clientWidth * 1.2); // a full turn ≈ a wide swipe
+
+  stage.style.touchAction = "pan-y pinch-zoom";
+  stage.style.cursor = "grab";
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0 || (e.target as Element).closest("a,button,input,textarea,select,label")) return;
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+    v.x = v.y = 0;
+    if (e.pointerType === "mouse") e.preventDefault(); // no text selection while spinning
+    stage.style.cursor = "grabbing";
+    wake();
+  };
+  const move = (e: PointerEvent) => {
+    if (!held || e.pointerId !== held.id) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - held.t) / 1000;
+    const dx = (e.clientX - held.x) * perPx();
+    const dy = (e.clientY - held.y) * perPx() * (e.pointerType === "touch" ? 0 : 1);
+    angle.x += dx;
+    angle.y = Math.max(-TILT, Math.min(TILT, angle.y + dy));
+    // velocity, smoothed over the last few moves, so a flick keeps spinning
+    v.x = v.x * 0.6 + (dx / dt) * 0.4;
+    v.y = v.y * 0.6 + (dy / dt) * 0.4;
+    held.moved += Math.abs(e.clientX - held.x) + (e.pointerType === "touch" ? 0 : Math.abs(e.clientY - held.y));
+    held.x = e.clientX;
+    held.y = e.clientY;
+    held.t = now;
+    if (held.moved > 6) document.documentElement.dataset.dragged = "1";
+    wake();
+  };
+  const up = (e: PointerEvent) => {
+    if (!held || e.pointerId !== held.id) return;
+    if (held.moved > 6) {
+      const swallow = (c: Event) => c.stopPropagation();
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    }
+    if (performance.now() - held.t > 80 || reduced) v.x = v.y = 0; // held still before letting go
+    held = null;
+    if (reduced) {
+      // no momentum or easing: snap home (spring) or stay, and level the tilt
+      if (mode === "spring") angle.x = 0;
+      angle.y = 0;
+    }
+    stage.style.cursor = "grab";
+    wake();
+  };
+  stage.addEventListener("pointerdown", down);
+  window.addEventListener("pointermove", move, { passive: true });
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+
+  // momentum with friction, then (spring mode) a critically damped pull home
+  const step = (dt: number) => {
+    if (held || dt <= 0) return;
+    const friction = Math.exp(-dt * 2.6);
+    v.x *= friction;
+    v.y *= friction;
+    angle.x += v.x * dt;
+    angle.y = Math.max(-TILT, Math.min(TILT, angle.y + v.y * dt));
+    const k = 1 - Math.exp(-dt * 4.5);
+    if (Math.abs(v.y) < 0.6) angle.y -= angle.y * k;
+    if (mode === "spring" && Math.abs(v.x) < 0.8) {
+      const home = Math.round(angle.x / TURN) * TURN;
+      angle.x += (home - angle.x) * k;
+      if (Math.abs(home - angle.x) < 1e-4) angle.x = 0;
+    }
+  };
+  const release = () => {
+    stage.removeEventListener("pointerdown", down);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+  };
+  return { angle, step, release };
+}
+
 // Render resolution adapts to the device. Every scene feeds its frame times in; when frames
 // average slower than ~40fps for a couple of seconds, all scenes drop to a lower pixel ratio
 // (uDot scales with it, so the halftone dots keep their size on screen). It never steps back up
@@ -364,7 +463,8 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     return clamp(-r.top / Math.max(1, r.height - innerHeight));
   };
   const draw = (dt: number) => {
-    const f: Frame = { p: progress(), time, dt, reduced, narrow: width < 700, width, height, pointer };
+    spin.step(dt);
+    const f: Frame = { p: progress(), time, dt, reduced, narrow: width < 700, width, height, pointer, drag: spin.angle };
     if (gl) {
       def.frame(gl.state, f);
       gl.renderer.render(gl.kit.scene, gl.kit.cam);
@@ -432,6 +532,10 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     pointer.x = e.clientX / innerWidth - 0.5;
     pointer.y = e.clientY / innerHeight - 0.5;
   };
+  const spin = createDrag(def.drag, root, reduced, () => {
+    run();
+    if (reduced) still();
+  });
   if (!reduced) addEventListener("pointermove", onPointer, { passive: true });
   else addEventListener("scroll", still, { passive: true });
   // recolour in place on a theme flip; the running loop shows it on its next frame
@@ -446,6 +550,7 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     ro.disconnect();
     io.disconnect();
     removeEventListener("pointermove", onPointer);
+    spin.release();
     removeEventListener("scroll", still);
     if (gl) {
       dispose(gl.kit.scene);

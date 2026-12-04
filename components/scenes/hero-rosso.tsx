@@ -79,6 +79,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   palette: PRINT,
   far: 400,
   pinned: true,
+  drag: "spring",
   els: ELS,
   build(kit) {
     const car = new THREE.Group();
@@ -118,7 +119,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     const cr = flying ? mix3([0, -0.2, -0.6], sh.rot, e) : sh.rot;
     const hover = f.reduced ? 0 : Math.sin(f.time * 2.1) * 0.09 * (1 - ss(0.1, 0.25, f.p));
     car.position.set(cp[0], cp[1] + hover, cp[2]);
-    car.rotation.set(cr[0] + Math.sin(f.time * 1.3) * 0.03, cr[1], cr[2] + Math.sin(f.time * 1.7) * 0.04);
+    car.rotation.set(cr[0] + Math.sin(f.time * 1.3) * 0.03 + f.drag.y * 0.6, cr[1] + f.drag.x, cr[2] + Math.sin(f.time * 1.7) * 0.04);
     cam.position.set(sh.cam[0] + f.pointer.x * 0.5, sh.cam[1] - f.pointer.y * 0.3, sh.cam[2]);
     s.look.set(...sh.look);
     cam.lookAt(s.look);
@@ -242,13 +243,13 @@ export function HeroRosso() {
               </div>
             ))}
           </div>
-          <div data-el="hint" className="absolute bottom-7 left-1/2 -translate-x-1/2 font-mono text-[12px] text-mute">
-            scroll
+          <div data-el="hint" className="absolute bottom-7 left-1/2 -translate-x-1/2 font-mono text-[12px] whitespace-nowrap text-mute">
+            scroll<span className="[[data-dragged]_&]:hidden"> · drag to spin</span>
           </div>
         </div>
         {/* the cut into Agents; at night a lifted surface, so it still reads as a change of scene */}
-        <div data-el="black" className="absolute inset-0 z-[4] bg-[#0a0a0a] opacity-0 dark:bg-[#141416]" />
-        <div data-el="t5" className="absolute top-1/2 left-[max(4vw,16px)] z-[5] -translate-y-1/2 text-white opacity-0">
+        <div data-el="black" className="pointer-events-none absolute inset-0 z-[4] bg-[#0a0a0a] opacity-0 dark:bg-[#141416]" />
+        <div data-el="t5" className="pointer-events-none absolute top-1/2 left-[max(4vw,16px)] z-[5] -translate-y-1/2 text-white opacity-0">
           <h2 className="m-0 text-[clamp(44px,7vw,112px)] leading-[.9] font-semibold tracking-[-.05em] whitespace-pre-line">
             {HERO_COPY.cut.title}
           </h2>
@@ -258,7 +259,7 @@ export function HeroRosso() {
           href="#agents"
           data-scroll-fast
           data-el="skip"
-          className="absolute right-[max(4vw,16px)] bottom-4 z-[6] inline-flex min-h-11 min-w-11 items-center px-2 font-mono text-[12px] text-mute underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-current max-[700px]:top-[72px] max-[700px]:bottom-auto"
+          className="absolute top-[72px] right-[max(4vw,16px)] z-[6] inline-flex min-h-11 min-w-11 items-center px-2 font-mono text-[12px] text-mute underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-current"
         >
           Skip intro
         </a>

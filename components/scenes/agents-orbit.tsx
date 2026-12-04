@@ -92,6 +92,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   palette: NIGHT,
   far: 800,
   pinned: true,
+  drag: "spring",
   els: ELS,
   build(kit) {
     const { scene } = kit;
@@ -169,8 +170,8 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     // camera from spherical coords around the shot's target
     const { cam } = s;
     tgt.set(...sh.tgt);
-    const az = sh.az + f.pointer.x * 0.25;
-    const el = clamp(sh.el - f.pointer.y * 0.12, -0.2, 1.52);
+    const az = sh.az + f.pointer.x * 0.25 - f.drag.x;
+    const el = clamp(sh.el - f.pointer.y * 0.12 + f.drag.y, -0.2, 1.52);
     cam.position.set(tgt.x + Math.sin(az) * Math.cos(el) * sh.d, tgt.y + Math.sin(el) * sh.d, tgt.z + Math.cos(az) * Math.cos(el) * sh.d);
     cam.lookAt(tgt);
     cam.fov = 35 + ss(0.22, 0.28, p) * (1 - ss(0.28, 0.36, p)) * 14;

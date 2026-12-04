@@ -204,3 +204,23 @@ export function engine(level: number): void {
   window.clearTimeout(engineIdle);
   engineIdle = window.setTimeout(() => engineGain.gain.setTargetAtTime(0, c.currentTime, 0.15), 160);
 }
+
+// A blip of the engine for the parked car: it revs up and settles, about a second.
+export function rev(): void {
+  const c = live();
+  const buf = buffers.get("engine");
+  if (!c || !buf) return;
+  const t = c.currentTime;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.setValueAtTime(0.8, t);
+  src.playbackRate.linearRampToValueAtTime(1.75, t + 0.25);
+  src.playbackRate.exponentialRampToValueAtTime(0.9, t + 1);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(LEVEL.engine * 1.1, t + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+  src.connect(g).connect(out);
+  src.start(t, 0.05);
+  src.stop(t + 1.1);
+}
