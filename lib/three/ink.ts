@@ -514,6 +514,9 @@ function pace(elapsed: number) {
   paceSum = paceFrames = 0;
 }
 
+// The narrowest frame the shot lists are composed for; taller frames zoom out to match its width.
+const FIT = 0.75;
+
 export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root: HTMLElement, host: HTMLElement) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const el = collect(root, def.els);
@@ -543,8 +546,9 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
 
   const progress = () => {
     if (!def.pinned) return 0;
+    // against the stage, not the window: Safari's toolbar changes innerHeight mid-scroll
     const r = root.getBoundingClientRect();
-    return clamp(-r.top / Math.max(1, r.height - innerHeight));
+    return clamp(-r.top / Math.max(1, r.height - height));
   };
   const draw = (dt: number) => {
     grab.step(dt);
@@ -595,6 +599,8 @@ export function createScrollScene<S, E extends string>(def: SceneDef<S, E>, root
     gl.renderer.setSize(width, height, false);
     gl.setDpr(dpr);
     gl.kit.cam.aspect = width / height;
+    // a tall frame keeps the side-to-side view of a FIT-wide one, so phones see the whole shot
+    gl.kit.cam.zoom = Math.min(1, gl.kit.cam.aspect / FIT);
     gl.kit.cam.updateProjectionMatrix();
     if (reduced) still();
   };

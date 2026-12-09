@@ -22,7 +22,14 @@ const SHOTS: readonly Shot[] = [
   { p: 1, tgt: [0, -40, -30], az: -7.5, el: 0.45, d: 160 },
 ];
 // phones: the frame is tall, so the satellite sits below the top-anchored text
-const NARROW: Partial<Shot>[] = [{ tgt: [0, 0.6, 0], d: 16 }, { d: 11 }, { tgt: [0, 2.2, -2], d: 24 }, { tgt: [0, 0, -8], d: 36 }];
+const NARROW: Partial<Shot>[] = [
+  { tgt: [0, 0.6, 0], d: 22 },
+  { d: 13 },
+  { tgt: [0, 2.2, -2], d: 24 },
+  { tgt: [0, 0, -8], d: 36 },
+  { tgt: [0, -44, -30], d: 290 }, // back far enough that all three orbits fit across
+  { tgt: [0, -44, -30], d: 300 },
+];
 const SHOTS_NARROW: readonly Shot[] = SHOTS.map((k, i) => ({ ...k, ...NARROW[i] }));
 const SAT: Vec3 = [0, 0.6, 0];
 // beams light up one tool at a time while the camera pulls back
@@ -353,19 +360,19 @@ export function AgentsOrbit() {
   return (
     // dark in both themes; at night a lifted surface with hairline edges, so it parts from the dark page
     <section id="agents" className="bg-[#0a0a0a] text-[#f4f4f5] dark:border-y dark:border-[#27272a] dark:bg-[#111113]">
-      <div ref={root} className="relative h-[250vh]">
-        <div className="sticky top-0 h-screen overflow-hidden">
+      <div ref={root} data-autoplay="7" className="relative h-[250vh]">
+        <div className="sticky top-0 h-lvh overflow-hidden">
           <div className="pointer-events-none absolute inset-0 z-[1]">
             <div
               data-el="t2"
               aria-hidden="true"
-              className="absolute top-[44%] left-1/2 whitespace-nowrap text-[clamp(80px,18vw,300px)] leading-none font-black tracking-[-.06em] text-transparent will-change-[opacity,transform] [-webkit-text-stroke:2px_#3f3f46] [font-variation-settings:'wdth'_151] [transform:translate(-50%,-50%)]"
+              className="absolute top-[44%] left-1/2 whitespace-nowrap text-[clamp(56px,18vw,300px)] leading-none font-black tracking-[-.06em] text-transparent will-change-[opacity,transform] [-webkit-text-stroke:2px_#3f3f46] [font-variation-settings:'wdth'_151] [transform:translate(-50%,-50%)]"
             >
               {AGENTS_COPY.mark}
             </div>
           </div>
           <div ref={host} aria-hidden="true" className="absolute inset-0 z-[2]" />
-          <div className="pointer-events-none absolute inset-0 z-[3]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-svh">
             <div data-el="t3" className="absolute top-[14vh] left-[max(4vw,16px)] w-[min(560px,90vw)] opacity-0">
               <h2 className="m-0 text-[clamp(34px,4.6vw,64px)] leading-[.95] font-semibold tracking-[-.045em] whitespace-pre-line">
                 {AGENTS_COPY.server.title}

@@ -2,7 +2,7 @@ import Lenis from "lenis";
 import { whoosh } from "@/lib/sfx";
 
 // One smooth-scroll engine for the whole page. Wheel and trackpad glide (Lenis); touch stays
-// native. Every jump (nav links, in-page # links, SAI) goes through scrollToTarget, which takes
+// native, and on touch screens the pinned scenes play themselves (see startAutoplay). Every jump (nav links, in-page # links, SAI) goes through scrollToTarget, which takes
 // longer the farther it travels so the 3D scenes play on the way past.
 
 export const NAV_OFFSET = 72; // keep in sync with html scroll-padding-top in globals.css
@@ -44,7 +44,9 @@ export function startSmoothScroll(): () => void {
     history.replaceState(null, "", `#${id}`);
   };
   document.addEventListener("click", onClick);
+  const stopAutoplay = matchMedia("(pointer: coarse)").matches ? startAutoplay() : () => {};
   return () => {
+    stopAutoplay();
     cancelAnimationFrame(raf);
     window.removeEventListener("touchstart", cancel);
     window.removeEventListener("keydown", cancel);
@@ -78,3 +80,74 @@ export function scrollToTarget(
     window.setTimeout(resolve, duration * 1000 + 200); // also settle if a cancel skips onComplete
   });
 }
+
+// Touch screens: flicking through a 600vh pinned scene is uneven work, so once the page settles
+// inside one (after a swipe down, a tap, or a jump that lands there) it plays through on its own,
+// at the pace the track's data-autoplay sets: seconds for the whole track. A touch pauses it (the
+// cancel in startSmoothScroll); letting go picks it back up; a swipe up leaves it paused. A scene
+// that unpins straight into the next one rides on through it.
+const RESUME_MS = 900; // quiet time after a touch or a scroll before the ride starts
+
+function startAutoplay(): () => void {
+  let startY = 0;
+  let armed = false;
+  let timer = 0;
+  const tracks = () => [...document.querySelectorAll<HTMLElement>("[data-autoplay]")];
+  const span = (el: HTMLElement) => {
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const stage = (el.firstElementChild as HTMLElement | null)?.offsetHeight ?? window.innerHeight;
+    return { top, end: top + el.offsetHeight - stage, secs: Number(el.dataset.autoplay) };
+  };
+  const ride = (from: number) => {
+    const el = tracks().find((t) => {
+      const { top, end } = span(t);
+      return from >= top - 2 && from < end - 2;
+    });
+    if (!el || !lenis) return;
+    const { top, end, secs } = span(el);
+    const duration = (secs * (end - from)) / (end - top);
+    lenis.scrollTo(end, {
+      duration,
+      easing: ramp(Math.min(0.15, 0.5 / duration)),
+      force: true,
+      onComplete: () => {
+        // unpinning straight into the next scene: carry on through it
+        const next = tracks().find((t) => t !== el && Math.abs(span(t).top - end) <= window.innerHeight * 1.2);
+        if (next) ride(span(next).top);
+      },
+    });
+  };
+  const later = () => {
+    window.clearTimeout(timer);
+    if (armed) timer = window.setTimeout(() => ((armed = false), ride(window.scrollY)), RESUME_MS);
+  };
+  const onStart = () => {
+    startY = window.scrollY;
+    armed = false;
+    window.clearTimeout(timer);
+  };
+  const onEnd = () => {
+    armed = window.scrollY >= startY - 4; // a swipe up means the visitor wants to look back
+    later();
+  };
+  const opts = { passive: true } as const;
+  window.addEventListener("touchstart", onStart, opts);
+  window.addEventListener("touchend", onEnd, opts);
+  window.addEventListener("touchcancel", onEnd, opts);
+  window.addEventListener("scroll", later, opts);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("touchstart", onStart);
+    window.removeEventListener("touchend", onEnd);
+    window.removeEventListener("touchcancel", onEnd);
+    window.removeEventListener("scroll", later);
+  };
+}
+
+// Steady speed with a short ease in and out (fraction r of the ride at each end).
+const ramp = (r: number) => (t: number) => {
+  const k = 1 / (2 * r * (1 - r));
+  if (t < r) return t * t * k;
+  if (t > 1 - r) return 1 - (1 - t) * (1 - t) * k;
+  return (t - r / 2) / (1 - r);
+};

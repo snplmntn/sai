@@ -317,8 +317,8 @@ export function ProjectsAssembly() {
   const { cut } = PROJECTS_COPY;
 
   return (
-    <div ref={root} className="relative h-[300vh] bg-paper text-ink">
-      <div className="sticky top-0 h-screen overflow-hidden">
+    <div ref={root} data-autoplay="8" className="relative h-[300vh] bg-paper text-ink">
+      <div className="sticky top-0 h-lvh overflow-hidden">
         <div className="pointer-events-none absolute inset-0 z-[1]">
           <div
             data-el="t2"
@@ -329,7 +329,7 @@ export function ProjectsAssembly() {
           </div>
         </div>
         <div ref={host} aria-hidden="true" className="absolute inset-0 z-[2]" />
-        <div className="pointer-events-none absolute inset-0 z-[3]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-svh">
           <div
             data-el="intro"
             className={`absolute top-1/2 ${gutter} w-[min(540px,40vw)] -translate-y-1/2 max-[700px]:top-[11vh] max-[700px]:w-[calc(100vw-32px)] max-[700px]:translate-y-0`}

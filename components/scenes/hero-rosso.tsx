@@ -198,8 +198,8 @@ export function HeroRosso() {
   useScrollScene(SCENE, root, host);
 
   return (
-    <section id="top" ref={root} aria-label="Intro" className="relative h-[600vh] bg-paper text-ink">
-      <div className="sticky top-0 h-screen overflow-hidden">
+    <section id="top" ref={root} aria-label="Intro" data-autoplay="12" className="relative h-[600vh] bg-paper text-ink">
+      <div className="sticky top-0 h-lvh overflow-hidden">
         <div className="pointer-events-none absolute inset-0 z-[1]">
           <div
             data-el="t2"
@@ -210,7 +210,7 @@ export function HeroRosso() {
           </div>
         </div>
         <div ref={host} aria-hidden="true" className="absolute inset-0 z-[2]" />
-        <div className="pointer-events-none absolute inset-0 z-[3]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-svh">
           <div
             data-el="t1"
             className="pointer-events-auto absolute top-1/2 left-[max(4vw,16px)] w-[min(560px,90vw)] -translate-y-1/2 max-[700px]:top-auto max-[700px]:bottom-[calc(6vh+64px)] max-[700px]:translate-y-0"
