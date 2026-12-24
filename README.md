@@ -40,6 +40,9 @@ Copy `.env.example` to `.env.local` and set:
 
 ```
 DEEPSEEK_API_KEY=your_api_key_here
+# the shared rev counter (Upstash Redis); without them the count is hidden
+KV_REST_API_URL=
+KV_REST_API_TOKEN=
 ```
 
 The AI chat requires a valid DeepSeek API key.

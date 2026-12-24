@@ -3,11 +3,13 @@
 import { useRef } from "react";
 import * as THREE from "three";
 import { HERO_COPY, HERO_STATS, LINKS, PERSON } from "@/lib/portfolio";
-import { engine } from "@/lib/sfx";
+import { engine, rev } from "@/lib/sfx";
 import { PRINT, clamp, progressBar, mix3, span, ss, useScrollScene, win, type Kit, type SceneDef, type Vec3 } from "@/lib/three/ink";
 import { buildRosso, createThrust, type Rosso } from "@/lib/three/rosso";
 import { loadTree } from "@/lib/three/tree";
+import { addRev } from "@/lib/revs";
 import { HeroParol } from "@/components/hero-parol";
+import { RevCount } from "@/components/rev-count";
 
 // Shot list, keyed by scroll progress through the 600vh track.
 type Shot = { p: number; car: Vec3; rot: Vec3; cam: Vec3; look: Vec3 };
@@ -72,6 +74,7 @@ type State = {
   warp: { pos: Float32Array; geo: THREE.BufferGeometry; mat: THREE.LineBasicMaterial; seeds: { x: number; y: number; z: number; l: number }[] };
   prev: THREE.Vector3;
   speed: number;
+  taps: number; // taps on the car already answered
   look: THREE.Vector3;
 };
 
@@ -107,6 +110,7 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
       warp: { pos, geo, mat, seeds },
       prev: new THREE.Vector3(),
       speed: 0,
+      taps: 0,
       look: new THREE.Vector3(),
     };
   },
@@ -169,6 +173,12 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
       (t.m.material as THREE.MeshBasicMaterial).opacity = f.reduced ? 0 : clamp(0.15 + warp * 2);
     });
     s.thrust.step(car, s.rosso.emit, f.dt, warp, !f.reduced);
+    // a tap revs it, as on the parked car
+    if (pulled.taps !== s.taps) {
+      s.taps = pulled.taps;
+      rev();
+      addRev();
+    }
     engine(Math.max(s.speed, Math.min(1, pulled.vel.length() / 12)));
   },
   overlay(el, { p }) {
@@ -269,7 +279,8 @@ export function HeroRosso({ holiday }: { holiday: boolean }) {
             ))}
           </div>
           <div data-el="hint" className="absolute bottom-7 left-1/2 max-[700px]:bottom-[88px] -translate-x-1/2 font-mono text-[12px] whitespace-nowrap text-mute">
-            scroll<span className="[[data-dragged]_&]:hidden"> · grab Rosso</span>
+            scroll<span className="max-[380px]:hidden [[data-dragged]_&]:hidden"> · grab Rosso</span> · tap to rev
+            <RevCount />
           </div>
         </div>
         <div data-el="parol" className="pointer-events-none absolute inset-0 z-[3]">

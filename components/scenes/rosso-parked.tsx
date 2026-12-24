@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { PRINT, useScrollScene, type SceneDef } from "@/lib/three/ink";
 import { buildRosso, createThrust, type Rosso } from "@/lib/three/rosso";
 import { rev } from "@/lib/sfx";
+import { addRev } from "@/lib/revs";
+import { RevCount } from "@/components/rev-count";
 import { cn } from "@/lib/utils";
 
 type State = {
@@ -58,6 +60,7 @@ const SCENE: SceneDef<State, never> = {
       tapsSeen = pulled.taps;
       revAt = performance.now();
       rev();
+      addRev();
     }
     const h = (performance.now() - revAt) / HOP_MS;
     const hop = h >= 0 && h < 1 && !reduced ? Math.sin(h * Math.PI) * 0.35 * (1 - h * 0.5) : 0;
@@ -92,7 +95,10 @@ export function RossoParked({ className }: { className?: string }) {
     // the canvas below takes the section as its box.
     <div ref={anchor} className={cn("flex select-none flex-col justify-end", className)}>
       <div ref={host} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10" />
-      <p className="label-mono pb-1 text-center transition-opacity [[data-dragged]_&]:opacity-0">Grab it · tap to rev</p>
+      <p className="label-mono pb-1 text-center">
+        <span className="[[data-dragged]_&]:hidden">Grab it · </span>tap to rev
+        <RevCount />
+      </p>
     </div>
   );
 }
