@@ -6,6 +6,8 @@ import { HERO_COPY, HERO_STATS, LINKS, PERSON } from "@/lib/portfolio";
 import { engine } from "@/lib/sfx";
 import { PRINT, clamp, progressBar, mix3, span, ss, useScrollScene, win, type Kit, type SceneDef, type Vec3 } from "@/lib/three/ink";
 import { buildRosso, createThrust, type Rosso } from "@/lib/three/rosso";
+import { loadTree } from "@/lib/three/tree";
+import { HeroParol } from "@/components/hero-parol";
 
 // Shot list, keyed by scroll progress through the 600vh track.
 type Shot = { p: number; car: Vec3; rot: Vec3; cam: Vec3; look: Vec3 };
@@ -73,7 +75,7 @@ type State = {
   look: THREE.Vector3;
 };
 
-const ELS = ["t1", "t2", "t3", "t4", "black", "t5", "bar", "hint", "skip"] as const;
+const ELS = ["t1", "t2", "t3", "t4", "black", "t5", "bar", "hint", "skip", "parol"] as const;
 
 const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   palette: PRINT,
@@ -182,6 +184,10 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
     el.black.style.opacity = String(ss(0.86, 0.96, p));
     el.t5.style.opacity = String(ss(0.93, 0.99, p));
     progressBar(el.bar, p);
+    // the parol is winched up out of the shot as the car leaves
+    const up = ss(0.01, 0.09, p);
+    el.parol.style.transform = `translateY(${(-up * 40).toFixed(2)}svh)`;
+    el.parol.style.visibility = up < 1 ? "visible" : "hidden";
     el.hint.style.opacity = String(1 - ss(0, 0.04, p));
     const skip = 1 - ss(0.84, 0.9, p);
     el.skip.style.opacity = String(skip);
@@ -189,13 +195,23 @@ const SCENE: SceneDef<State, (typeof ELS)[number]> = {
   },
 };
 
+// In the holidays Rosso brings a Christmas tree home on its roof, all the way through the sequence.
+const HOLIDAY_SCENE: typeof SCENE = {
+  ...SCENE,
+  build(kit) {
+    const s = SCENE.build(kit);
+    loadTree(kit, s.rosso.g);
+    return s;
+  },
+};
+
 const btn =
   "inline-flex min-h-[46px] items-center rounded-[10px] border px-5 text-[15px] font-semibold no-underline focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-current";
 
-export function HeroRosso() {
+export function HeroRosso({ holiday }: { holiday: boolean }) {
   const root = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
-  useScrollScene(SCENE, root, host);
+  useScrollScene(holiday ? HOLIDAY_SCENE : SCENE, root, host);
 
   return (
     <section id="top" ref={root} aria-label="Intro" data-autoplay="12" className="relative h-[600vh] bg-paper text-ink">
@@ -255,6 +271,9 @@ export function HeroRosso() {
           <div data-el="hint" className="absolute bottom-7 left-1/2 max-[700px]:bottom-[88px] -translate-x-1/2 font-mono text-[12px] whitespace-nowrap text-mute">
             scroll<span className="[[data-dragged]_&]:hidden"> · grab Rosso</span>
           </div>
+        </div>
+        <div data-el="parol" className="pointer-events-none absolute inset-0 z-[3]">
+          {holiday && <HeroParol />}
         </div>
         {/* the cut into Agents; at night a lifted surface, so it still reads as a change of scene */}
         <div data-el="black" className="pointer-events-none absolute inset-0 z-[4] bg-[#0a0a0a] opacity-0 dark:bg-[#141416]" />

@@ -9,12 +9,16 @@ import { Skills } from "@/components/skills";
 import { About } from "@/components/about";
 import { Contact } from "@/components/contact";
 import { Sai } from "@/components/sai";
+import { isHolidaySeason } from "@/lib/holiday";
+
+// Rebuilt hourly, so the holiday dress comes and goes on its dates without a deploy.
+export const revalidate = 3600;
 
 // Page order follows lib/portfolio.ts SECTIONS: show the work first, the person second, the ask last.
 export default function Home() {
   return (
     <main className="relative bg-paper text-ink">
-      <HeroRosso />
+      <HeroRosso holiday={isHolidaySeason(new Date())} />
       <AgentsOrbit />
       <Experience />
       <section id="projects" aria-label="Projects">
