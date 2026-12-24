@@ -138,6 +138,16 @@ export function onRise(key: string, value: number, cue: Cue, climb = 0): void {
   if (prev !== undefined && value > prev) play(cue, 1 + Math.max(0, value - 1) * climb);
 }
 
+// ---------- presses without the page's click ----------
+
+// Every press on the page clicks (components/click-ripple.tsx), except on things with a sound or a
+// feel of their own: an object in a 3D scene, which claims the press as it is picked up, and any
+// element marked data-own-sound.
+const claimed = new WeakSet<Event>();
+export const claimPress = (e: Event): void => void claimed.add(e);
+export const pressClicks = (e: Event): boolean =>
+  !claimed.has(e) && !(e.target instanceof Element && e.target.closest("[data-own-sound]"));
+
 // ---------- scroll-driven sounds ----------
 
 // A whoosh that swells and fades with a nav ride. Its loudness and pitch follow the ride's speed
@@ -205,7 +215,47 @@ export function engine(level: number): void {
   engineIdle = window.setTimeout(() => engineGain.gain.setTargetAtTime(0, c.currentTime, 0.15), 160);
 }
 
-// A blip of the engine for the parked car: it revs up and settles, about a second.
+// Tapping the car revs one running engine. Each tap opens the throttle a step further from
+// wherever the revs are now; left alone they hold for a moment, then wind down to silence.
+const STEP = 0.17; // how much of the full range one tap adds
+const CLIMB = 0.14; // seconds to reach the new revs
+const HOLD = 0.2;
+const FALL = 0.75; // seconds for the revs to drop to about a third
+const DONE = 0.02; // revs too low to hear
+let steady: AudioBuffer | null = null;
+let revving: { src: AudioBufferSourceNode; g: GainNode; at: number; from: number; peak: number } | null = null;
+
+// The recording throbs, about once a second, which would drown out the revs building. This
+// copy is evened out: each moment is divided by the loudness around it.
+function evenOut(c: AudioContext, buf: AudioBuffer): AudioBuffer {
+  const out = c.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+  const block = Math.round(buf.sampleRate * 0.05);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const x = buf.getChannelData(ch);
+    const y = out.getChannelData(ch);
+    const peaks = Array.from({ length: Math.ceil(x.length / block) + 1 }, (_, b) => {
+      let p = 0.2; // the floor keeps near-silence from being blown up
+      for (let i = Math.max(0, (b - 1) * block); i < Math.min(x.length, (b + 1) * block); i++) p = Math.max(p, Math.abs(x[i]));
+      return p;
+    });
+    for (let i = 0; i < x.length; i++) {
+      const b = Math.floor(i / block);
+      const k = i / block - b;
+      y[i] = (0.9 * x[i]) / (peaks[b] * (1 - k) + peaks[b + 1] * k);
+    }
+  }
+  return out;
+}
+
+// the revs, 0..1, `s` seconds after a tap that took them from `from` to `peak`
+function revsAt(from: number, peak: number, s: number): number {
+  if (s < CLIMB) return from + (peak - from) * (s / CLIMB);
+  return peak * Math.exp(-Math.max(0, s - CLIMB - HOLD) / FALL);
+}
+const revPitch = (r: number) => 0.8 + r * 1.6;
+// loudness follows the revs and closes to silence at the bottom; full revs stay under full scale
+const revGain = (r: number) => LEVEL.engine * (0.45 + r * 1.55) * Math.min(1, Math.max(0, r - DONE) / 0.12);
+
 export function rev(): void {
   const c = live();
   if (!c) return;
@@ -217,16 +267,36 @@ export function rev(): void {
     return;
   }
   const t = c.currentTime;
-  const src = c.createBufferSource();
-  src.buffer = buf;
-  src.playbackRate.setValueAtTime(0.8, t);
-  src.playbackRate.linearRampToValueAtTime(1.75, t + 0.25);
-  src.playbackRate.exponentialRampToValueAtTime(0.9, t + 1);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(LEVEL.engine * 1.1, t + 0.08);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
-  src.connect(g).connect(out);
-  src.start(t, 0.05);
-  src.stop(t + 1.1);
+  const from = revving ? revsAt(revving.from, revving.peak, t - revving.at) : 0;
+  const peak = Math.min(1, from + STEP);
+  if (!revving) {
+    const src = c.createBufferSource();
+    src.buffer = steady ??= evenOut(c, buf);
+    src.loop = true;
+    src.loopStart = 0.05; // skip the MP3's padding so the loop has no seam
+    src.loopEnd = buf.duration - 0.05;
+    const g = c.createGain();
+    g.gain.value = 0;
+    src.connect(g).connect(out);
+    src.start(t, 0.05);
+    src.onended = () => {
+      g.disconnect();
+      if (revving?.src === src) revving = null;
+    };
+    revving = { src, g, at: t, from, peak };
+  }
+  Object.assign(revving, { at: t, from, peak });
+  const end = CLIMB + HOLD + FALL * Math.log(peak / DONE);
+  const rate = revving.src.playbackRate;
+  const { gain } = revving.g;
+  rate.cancelScheduledValues(t);
+  gain.cancelScheduledValues(t);
+  rate.setValueAtTime(revPitch(from), t);
+  gain.setValueAtTime(revGain(from), t);
+  for (let s = CLIMB; s < end + 0.08; s += 0.08) {
+    const r = revsAt(from, peak, s);
+    rate.linearRampToValueAtTime(revPitch(r), t + s);
+    gain.linearRampToValueAtTime(revGain(r), t + s);
+  }
+  revving.src.stop(t + end + 0.2); // a later tap moves this back
 }

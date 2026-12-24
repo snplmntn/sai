@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { play } from "@/lib/sfx";
+import { play, pressClicks } from "@/lib/sfx";
 
 // A click sends one wave through a 45° halftone dot screen, fading as it spreads.
 // Wins (an element or ancestor with data-win) ripple rosso; dark backgrounds get light ink.
@@ -93,7 +93,7 @@ export function ClickRipple() {
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      play("click");
+      if (pressClicks(e)) play("click");
       if (reduce.matches) return;
       if (!sized) {
         size();

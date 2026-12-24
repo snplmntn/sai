@@ -13,6 +13,7 @@ export function ThemeToggle({ className }: { className?: string }) {
   return (
     <button
       type="button"
+      data-own-sound
       onClick={() => {
         play("switch");
         setTheme(resolvedTheme === "dark" ? "light" : "dark");

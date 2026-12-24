@@ -9,6 +9,7 @@
 
 import * as THREE from "three";
 import { useEffect, type RefObject } from "react";
+import { claimPress } from "@/lib/sfx";
 
 export type Vec3 = readonly [number, number, number];
 
@@ -414,6 +415,7 @@ function createGrab(
     if (!onPlane(e.clientX, e.clientY, from)) return;
     held = { i, id: e.pointerId, from, start: state[i].off.clone(), t: performance.now(), moved: 0, x: e.clientX, y: e.clientY };
     state[i].held = true;
+    claimPress(e);
     state[i].vel.set(0, 0, 0);
     last[i].copy(state[i].off);
     if (e.pointerType === "mouse") e.preventDefault(); // no text selection while carrying
