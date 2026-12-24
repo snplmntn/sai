@@ -126,7 +126,9 @@ function startAutoplay(): () => void {
     armed = false;
     window.clearTimeout(timer);
   };
-  const onEnd = () => {
+  const onEnd = (e: TouchEvent) => {
+    // a tap on a control is for the control, not a request to play the scene
+    if (window.scrollY === startY && (e.target as Element).closest("a,button")) return;
     armed = window.scrollY >= startY - 4; // a swipe up means the visitor wants to look back
     later();
   };
